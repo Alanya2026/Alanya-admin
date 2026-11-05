@@ -66,7 +66,6 @@ interface Brouillon {
   baseGo: string;
   maxFichierMo: string;
   maxFichierPlusMo: string;
-  telechargements: string;
   profondeur: string;
   dossiers: string;
   extensions: Record<SafeboxFamily, string>;
@@ -76,7 +75,6 @@ const depuisReglages = (s: SafeboxAdminSettings): Brouillon => ({
   baseGo: String(Math.round((s.baseQuotaBytes / Gio) * 100) / 100),
   maxFichierMo: String(Math.round(s.maxFileBytes / Mio)),
   maxFichierPlusMo: String(Math.round(s.maxFileBytesPlus / Mio)),
-  telechargements: String(s.shareDownloadsPerDay),
   profondeur: String(s.maxDepth),
   dossiers: String(s.maxFolders),
   extensions: Object.fromEntries(
@@ -105,7 +103,6 @@ function differences(s: SafeboxAdminSettings, b: Brouillon): { payload: SafeboxS
   const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo">, keyof SafeboxSettingsPayload, string, number]> = [
     ["maxFichierMo", "max_file_bytes", "Taille maximale d'un fichier", Mio],
     ["maxFichierPlusMo", "max_file_bytes_plus", "Taille maximale avec Plus", Mio],
-    ["telechargements", "share_downloads_per_day", "Téléchargements par jour", 1],
     ["profondeur", "max_depth", "Profondeur des dossiers", 1],
     ["dossiers", "max_folders", "Nombre de dossiers", 1],
   ];
@@ -179,7 +176,6 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
           {champ("Espace gratuit", "baseGo", "Go", "L'espace avec Plus se règle sur chaque plan (Abonnement).")}
           {champ("Fichier max.", "maxFichierMo", "Mo", "Envoi et partage, sans abonnement.")}
           {champ("Fichier max. avec Plus", "maxFichierPlusMo", "Mo")}
-          {champ("Téléchargements d'un fichier reçu", "telechargements", "/ 24 h", "Par destinataire. L'expéditeur n'est pas limité.")}
           {champ("Profondeur des dossiers", "profondeur", "niv.")}
           {champ("Dossiers par coffre", "dossiers", "max.")}
         </div>

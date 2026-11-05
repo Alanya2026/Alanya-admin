@@ -1267,7 +1267,6 @@ export interface SafeboxAdminSettings {
   maxFileBytesPlus: number;
   maxDepth: number;
   maxFolders: number;
-  shareDownloadsPerDay: number;
   extensions: Record<SafeboxFamily, string[]>;
   lastReconcileAt: string | null;
 }
@@ -1304,7 +1303,6 @@ export interface SafeboxSettingsPayload {
   max_file_bytes_plus?: number;
   max_depth?: number;
   max_folders?: number;
-  share_downloads_per_day?: number;
   extensions?: Record<SafeboxFamily, string[]> | null;
 }
 
