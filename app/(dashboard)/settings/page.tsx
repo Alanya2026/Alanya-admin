@@ -15,7 +15,18 @@ import { useSettings, useUpdateSettings } from "@/hooks/useSettings";
 import { useSecuritySettings, useUpdateSecuritySettings } from "@/hooks/useSecurity";
 import { usePermissions } from "@/hooks/usePermissions";
 import { E2eeSettingsCard } from "@/components/settings/e2ee-settings-card";
-import { Save, Globe, Bell, Shield, Palette, Loader2, Lock, Smartphone, Clock } from "lucide-react";
+import { Save, Globe, Bell, Shield, Palette, Loader2, Lock, Smartphone, Clock, Mail } from "lucide-react";
+
+/**
+ * 403 : le droit manque (super-admin). Autre chose : le serveur n'a pas écrit —
+ * par exemple une colonne absente tant que sa migration n'est pas jouée.
+ */
+function motifEchec(erreur: unknown): string {
+  const statut = (erreur as { response?: { status?: number } } | null)?.response?.status;
+  return statut === 403
+    ? "Action réservée au super-admin"
+    : "Le serveur n'a pas pu enregistrer le réglage.";
+}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -44,6 +55,7 @@ export default function SettingsPage() {
 
   const maintenance = settings?.maintenance ?? false;
   const deviceBinding = security?.deviceBindingEnabled ?? false;
+  const signupEmailRequired = security?.signupEmailRequired ?? false;
   const dirty = !!settings && (appName !== settings.appName || apiUrl !== settings.apiUrl);
 
   function handleSave() {
@@ -69,7 +81,7 @@ export default function SettingsPage() {
   }
 
   function applyDeviceBinding(next: boolean) {
-    updateSecurity.mutate(next, {
+    updateSecurity.mutate({ deviceBindingEnabled: next }, {
       onSuccess: () => addToast({
         title: next ? "Connexion limitée aux téléphones connus" : "Restriction levée",
         description: "Effet sous 30 secondes.",
@@ -77,6 +89,23 @@ export default function SettingsPage() {
       }),
       onError: () => addToast({ title: "Échec", description: "Action réservée au super-admin", variant: "error" }),
       onSettled: () => setConfirmDeviceBinding(false),
+    });
+  }
+
+  /**
+   * Pas de confirmation : les comptes existants ne sont pas concernés, et
+   * revenir en arrière est immédiat.
+   */
+  function toggleSignupEmail(next: boolean) {
+    updateSecurity.mutate({ signupEmailRequired: next }, {
+      onSuccess: () => addToast({
+        title: next
+          ? "Adresse e-mail désormais obligatoire à l'inscription"
+          : "Adresse e-mail de nouveau facultative à l'inscription",
+        description: "Effet sous 30 secondes.",
+        variant: "success",
+      }),
+      onError: (e) => addToast({ title: "Échec", description: motifEchec(e), variant: "error" }),
     });
   }
 
@@ -215,6 +244,52 @@ export default function SettingsPage() {
                   disabled={!isSuper || securityError || updateSecurity.isPending}
                   onCheckedChange={toggleDeviceBinding}
                   aria-label="N'autoriser la connexion par mot de passe que depuis les téléphones déjà connus"
+                  className="mt-0.5 shrink-0"
+                />
+              )}
+            </div>
+            {securityError ? (
+              <p className="text-sm text-red-600 dark:text-red-400">
+                Réglage indisponible : l&apos;état n&apos;a pas pu être chargé.
+              </p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-xs text-zinc-500">
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+                Une bascule met jusqu&apos;à 30 secondes à se propager aux serveurs.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-sm">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Mail className="h-5 w-5 text-indigo-600" />
+              <CardTitle className="text-base">Inscription</CardTitle>
+            </div>
+            <CardDescription>Création d&apos;un compte dans l&apos;application</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  Adresse e-mail obligatoire pour créer un compte
+                </p>
+                <p className="text-sm text-zinc-500">
+                  {signupEmailRequired
+                    ? "Activé : l'application refuse de créer un compte sans adresse e-mail."
+                    : "Désactivé : on peut créer un compte sans adresse e-mail ; il reçoit alors un code de récupération."}
+                </p>
+                <p className="text-sm text-zinc-500">Les comptes existants ne sont pas concernés.</p>
+              </div>
+              {securityLoading ? (
+                <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+              ) : (
+                <Switch
+                  checked={signupEmailRequired}
+                  disabled={!isSuper || securityError || updateSecurity.isPending}
+                  onCheckedChange={toggleSignupEmail}
+                  aria-label="Adresse e-mail obligatoire pour créer un compte"
                   className="mt-0.5 shrink-0"
                 />
               )}

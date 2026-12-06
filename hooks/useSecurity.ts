@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchSecuritySettings, updateSecuritySettings } from "@/lib/api/security";
-import type { SecuritySettings } from "@/types";
+import type { SecuritySettings, SecuritySettingsPatch } from "@/types";
 
 const KEY = ["admin-security-settings"];
 
@@ -15,8 +15,7 @@ export function useSecuritySettings() {
 export function useUpdateSecuritySettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (deviceBindingEnabled: boolean) =>
-      updateSecuritySettings({ deviceBindingEnabled }),
+    mutationFn: (patch: SecuritySettingsPatch) => updateSecuritySettings(patch),
     onSuccess: (data) => {
       qc.setQueryData<SecuritySettings>(KEY, data);
       qc.invalidateQueries({ queryKey: ["admin-audit"] });

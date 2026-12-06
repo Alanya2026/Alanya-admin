@@ -1338,13 +1338,20 @@ export interface VerificationCount {
 
 // ── Sécurité ──
 //
-// GET / PUT /admin/security-settings. Une seule bascule pour l'instant : la
-// connexion par mot de passe réservée aux téléphones déjà enrôlés.
+// GET / PUT /admin/security-settings. Deux bascules : la connexion par mot de
+// passe réservée aux téléphones déjà enrôlés, et l'adresse e-mail obligatoire
+// à l'inscription (migration 117 ; false tant qu'elle n'est pas jouée).
 
 export interface SecuritySettings {
   deviceBindingEnabled: boolean;
+  signupEmailRequired: boolean;
   updatedAt: string;
 }
+
+/** Corps du PUT : seules les bascules présentes sont écrites. */
+export type SecuritySettingsPatch = Partial<
+  Pick<SecuritySettings, "deviceBindingEnabled" | "signupEmailRequired">
+>;
 
 /** GET /admin/users/:id/billing — la carte « Abonnement et coche ». */
 /** Un changement de numéro Alanya, acheté ou fait par l'administration. */
