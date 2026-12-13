@@ -390,7 +390,19 @@ export interface Group {
   conversID: number;
   groupName: string;
   groupPhoto: string;
-  lastMessage: string;
+  /*
+   * `lastMessage` a été retiré de ce type, volontairement.
+   *
+   * Le serveur l'envoie toujours, mais sous chiffrement de bout en bout il
+   * ne porte plus de texte — le serveur ne sait pas ouvrir le corps. Et
+   * pour une conversation en clair, c'était un extrait de conversation
+   * privée exposé dans un écran d'administration.
+   *
+   * Retiré du TYPE et pas seulement de l'affichage : tant que le champ
+   * existe, il se réaffiche au premier écran qui le trouve pratique.
+   * L'activité se lit sur `lastMessageAt`, le contenu d'un message ne
+   * remonte que par un signalement.
+   */
   lastMessageAt: string;
   members: number;
   createdAt: string;
@@ -412,7 +424,19 @@ export interface GroupDetail {
   conversID: number;
   groupName: string;
   groupPhoto: string | null;
-  lastMessage: string | null;
+  /*
+   * `lastMessage` a été retiré de ce type, volontairement.
+   *
+   * Le serveur l'envoie toujours, mais sous chiffrement de bout en bout il
+   * ne porte plus de texte — le serveur ne sait pas ouvrir le corps. Et
+   * pour une conversation en clair, c'était un extrait de conversation
+   * privée exposé dans un écran d'administration.
+   *
+   * Retiré du TYPE et pas seulement de l'affichage : tant que le champ
+   * existe, il se réaffiche au premier écran qui le trouve pratique.
+   * L'activité se lit sur `lastMessageAt`, le contenu d'un message ne
+   * remonte que par un signalement.
+   */
   lastMessageAt: string | null;
   memberCount: number;
   messageCount: number;
@@ -841,10 +865,39 @@ export interface Report {
   msgSenderNom: string | null;
   msgType: number | null;
   msgContent: string | null;
+  /**
+   * `true` quand `msgContent` est l'extrait joint par la personne qui
+   * signale, et non le contenu lu en base.
+   *
+   * La distinction n'est pas cosmétique : un message chiffré de bout en bout
+   * n'est lisible par personne d'autre que ses correspondants, serveur
+   * compris. Ce qui remonte alors, c'est ce que l'auteur du signalement
+   * **affirme** avoir lu — et il l'a choisi. Afficher les deux de la même
+   * façon donnerait à une affirmation le poids d'un relevé, au moment précis
+   * où quelqu'un s'apprête à restreindre ou exclure un compte.
+   */
+  msgContentFromReporter: boolean;
+  /** `true` quand le message signalé était chiffré : rien à lire en base. */
+  msgWasEncrypted: boolean;
+  /**
+   * Les messages qui précèdent, joints par la personne qui signale.
+   *
+   * Un message seul se prête à tous les malentendus : « d'accord, je le
+   * fais » n'a pas le même sens après une plaisanterie qu'après une menace.
+   */
+  msgContext: ReportContextMessage[] | null;
   msgDeleted: boolean;
   msgSentAt: string | null;
   /** Nombre de décisions déjà prises. */
   actions: number;
+}
+
+/** Un message de contexte joint à un signalement. */
+export interface ReportContextMessage {
+  /** `null` quand le client ne l'a pas fourni — à ne pas confondre avec 0. */
+  senderID: number | null;
+  sendAt: string | null;
+  text: string;
 }
 
 export interface ReportsResponse {
@@ -974,15 +1027,24 @@ export interface ServiceHealth {
 
 export type BillingPhase = 'free' | 'grace' | 'paid';
 
+/** Régime en vigueur : 1 = Alanya Plus, 2 = essai de 3 mois puis réception seule. */
+export type BillingModel = 1 | 2;
+
 export interface BillingSettingsRow {
   id: number;
   paidEnabled: 0 | 1;
+  /** Absent d'un serveur antérieur à la migration 090 : c'était alors Alanya Plus. */
+  model?: BillingModel;
   activatedAt: string | null;
   graceUntil: string | null;
   deactivatedAt: string | null;
   defaultGraceDays: number;
   trialDays: number;
   retentionDays: number;
+  /** Site de paiement (https). Nul : le bouton de l'application est grisé. */
+  payUrl?: string | null;
+  /** Codes d'activation remis pour un paiement (absent avant la migration 096 : 3). */
+  codesPerPayment?: number;
   updatedBy: number | null;
   updatedAt: string | null;
 }
@@ -990,9 +1052,14 @@ export interface BillingSettingsRow {
 export interface BillingSettingsResponse {
   settings: BillingSettingsRow;
   phase: BillingPhase;
+  /** Régime en vigueur (absent d'un serveur antérieur : Alanya Plus). */
+  model?: BillingModel;
   /** Fournisseur de paiement actif (variable PAYMENT_PROVIDER du serveur). */
   provider: string;
-  /** Code qui empêche l'activation (ex. BILLING_PROVIDER_SIMULATED), ou null. */
+  /**
+   * Code qui empêche l'activation, ou null : BILLING_PROVIDER_SIMULATED (régime 1)
+   * ou BILLING_CODE_SECRET_MISSING (régime 2).
+   */
   activationBlockedBy: string | null;
   /** Ce que l'activation déclencherait aujourd'hui. */
   preview: { accounts: number; verifiedBadges: number };
@@ -1003,6 +1070,10 @@ export interface BillingSettingsPatch {
   default_grace_days?: number;
   trial_days?: number;
   retention_days?: number;
+  /** Adresse https du site de paiement ; null ou vide l'efface. */
+  pay_url?: string | null;
+  /** Codes remis pour un paiement, de 1 à 10. */
+  codes_per_payment?: number;
 }
 
 export interface BillingFeature {
@@ -1101,8 +1172,8 @@ export interface BillingSubscriberRow {
   purgeAfter: string | null;
 }
 
-/** 0 paiement, 1 essai, 2 offert, 3 compensation. */
-export type BillingPeriodSource = 0 | 1 | 2 | 3;
+/** 0 paiement, 1 essai, 2 offert, 3 compensation, 4 code d'activation. */
+export type BillingPeriodSource = 0 | 1 | 2 | 3 | 4;
 
 export interface BillingPeriodRow {
   id: number;
@@ -1131,6 +1202,10 @@ export interface BillingEntitlementPeriod {
  */
 export interface BillingEntitlements {
   phase: BillingPhase;
+  /** Absent d'un serveur antérieur à la migration 090 : Alanya Plus. */
+  model?: BillingModel;
+  /** Essai du compte (régime 2) : sa fin, et s'il court encore. Nul hors régime 2. */
+  trial?: { endsAt: string; active: boolean } | null;
   graceUntil: string | null;
   period: BillingEntitlementPeriod | null;
   upcoming: BillingEntitlementPeriod | null;
@@ -1140,6 +1215,59 @@ export interface BillingEntitlements {
   lapsedAt?: string | null;
   /** Compte de BILLING_TEST_USERS : voit la phase payante interrupteur éteint. */
   tester?: boolean;
+}
+
+// ── Codes d'activation (régime essai) ──
+
+export type BillingCodeStatus = 'available' | 'redeemed' | 'revoked' | 'expired';
+
+/** Le code en clair n'existe jamais ici : seulement ses quatre derniers symboles. */
+export interface BillingCodeRow {
+  id: number;
+  hint: string;
+  status: BillingCodeStatus;
+  label: string | null;
+  source: 'web' | 'admin';
+  planCode: string;
+  durationMonths: number;
+  amountPaid: number;
+  currency: string;
+  orderRef: string | null;
+  buyerContact: string | null;
+  createdAt: string;
+  expiresAt: string;
+  redeemedBy: number | null;
+  redeemedByName: string | null;
+  redeemedAt: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
+}
+
+export interface BillingCodesResponse {
+  total: number;
+  rows: BillingCodeRow[];
+}
+
+export interface BillingCodeFilter {
+  status?: BillingCodeStatus;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** Corps de POST /admin/billing/codes — snake_case. */
+export interface BillingCodesPayload {
+  count: number;
+  label?: string;
+  validity_days?: number;
+  amount_paid?: number;
+}
+
+/** Réponse de la génération : les codes en clair, une seule fois. */
+export interface BillingCodesGenerated {
+  codes: { id: number; code: string; hint: string }[];
+  plan: { code: string; durationMonths: number; price: number; currency: string } | null;
+  expiresAt: string;
 }
 
 // ── Vérification d'identité ──
@@ -1210,13 +1338,20 @@ export interface VerificationCount {
 
 // ── Sécurité ──
 //
-// GET / PUT /admin/security-settings. Une seule bascule pour l'instant : la
-// connexion par mot de passe réservée aux téléphones déjà enrôlés.
+// GET / PUT /admin/security-settings. Deux bascules : la connexion par mot de
+// passe réservée aux téléphones déjà enrôlés, et l'adresse e-mail obligatoire
+// à l'inscription (migration 117 ; false tant qu'elle n'est pas jouée).
 
 export interface SecuritySettings {
   deviceBindingEnabled: boolean;
+  signupEmailRequired: boolean;
   updatedAt: string;
 }
+
+/** Corps du PUT : seules les bascules présentes sont écrites. */
+export type SecuritySettingsPatch = Partial<
+  Pick<SecuritySettings, "deviceBindingEnabled" | "signupEmailRequired">
+>;
 
 /** GET /admin/users/:id/billing — la carte « Abonnement et coche ». */
 /** Un changement de numéro Alanya, acheté ou fait par l'administration. */
@@ -1255,6 +1390,228 @@ export interface UserBillingResponse {
   } | null;
   periods: BillingPeriodRow[];
   payments: BillingPaymentRow[];
+}
+
+// ── Stickers (type de message 10) ──
+//
+// Réponses de /admin/sticker-*, déjà converties en camelCase par lib/api.ts.
+// Les clés de langue (fr, en, zh) n'ont pas de `_` : elles traversent la
+// conversion intactes. Les corps envoyés partent en snake_case explicite, comme
+// le serveur les lit (cf. CONTRAT-STICKERS.md §7).
+
+/** `sticker_pack.status` : 0 brouillon, 1 publié, 2 archivé. */
+export type StickerPackStatus = 0 | 1 | 2;
+
+/** `sticker_pack.visibility` : 0 officiel, 1 privé, 2 lien. */
+export type StickerPackVisibility = 0 | 1 | 2;
+
+/** `sticker_asset.status` : 0 actif, 1 retiré. */
+export type StickerAssetStatus = 0 | 1;
+
+export interface StickerPackRow {
+  id: number;
+  code: string;
+  nameI18n: Translations;
+  descriptionI18n: Translations | null;
+  author: string | null;
+  /** Sticker choisi comme vignette ; null tant qu'aucun n'est désigné. */
+  coverStickerId: number | null;
+  /** Vignette déjà résolue par le serveur, ou null. */
+  coverUrl: string | null;
+  isPremium: 0 | 1;
+  visibility: StickerPackVisibility;
+  status: StickerPackStatus;
+  shareToken: string | null;
+  sortOrder: number;
+  version: number;
+  publishedAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  stickerCount: number;
+  /** Poids cumulé des fichiers actifs, en octets. */
+  totalBytes?: number;
+  /** Nombre de stickers animés du pack ; optionnel (ignoré s'il est absent). */
+  animatedCount?: number;
+}
+
+export interface StickerPackSticker {
+  id: number;
+  position: number;
+  emoji: string;
+  nameI18n: Translations;
+  assetId: number;
+  assetStatus: StickerAssetStatus;
+  url: string;
+  thumbUrl: string | null;
+  width: number | null;
+  height: number | null;
+  bytes: number | null;
+  /** 1 = WebP animé (`sticker_asset.animated`). Absent chez un ancien serveur : statique. */
+  animated?: 0 | 1 | boolean;
+  /** Nombre d'images ; optionnel, fourni seulement si le serveur le connaît. */
+  frames?: number | null;
+  /** Durée d'un tour, en millisecondes ; optionnelle, comme `frames`. */
+  durationMs?: number | null;
+}
+
+export interface StickerPackDetail {
+  pack: StickerPackRow;
+  stickers: StickerPackSticker[];
+}
+
+/** Corps de POST /admin/sticker-packs — snake_case, comme le lit le serveur. */
+export interface StickerPackCreatePayload {
+  /** Laisser vide : le serveur en dérive un depuis le nom. */
+  code?: string;
+  name_i18n: Translations;
+  description_i18n?: Translations | null;
+  author?: string | null;
+  is_premium?: boolean;
+  sort_order?: number;
+}
+
+/** Corps de PATCH /admin/sticker-packs/:id. */
+export interface StickerPackPatchPayload {
+  name_i18n?: Translations;
+  description_i18n?: Translations | null;
+  author?: string | null;
+  is_premium?: boolean;
+  sort_order?: number;
+  cover_sticker_id?: number | null;
+}
+
+/** Corps de PATCH /admin/stickers/:id. */
+export interface StickerPatchPayload {
+  emoji?: string;
+  position?: number;
+  name_i18n?: Translations;
+}
+
+/** Un sticker créé par un envoi multiple — POST /admin/sticker-packs/:id/stickers. */
+export interface StickerUploaded {
+  id: number;
+  position: number;
+  bytes: number;
+  /** true si le fichier existait déjà (déduplication par propriétaire). */
+  reutilise: boolean;
+  /** Le fichier déposé est un WebP animé ; optionnel. */
+  animated?: 0 | 1 | boolean;
+  frames?: number | null;
+  durationMs?: number | null;
+}
+
+/** Réglages de lancement — GET /admin/sticker-settings. */
+export interface StickerSettings {
+  id: number;
+  enabled: 0 | 1;
+  creationEnabled: 0 | 1;
+  animatedEnabled: 0 | 1;
+  minAppVersion: string | null;
+  updatedBy: number | null;
+  updatedAt: string | null;
+}
+
+/** Corps de PUT /admin/sticker-settings — sous-ensemble, en snake_case. */
+export interface StickerSettingsPatch {
+  enabled?: boolean;
+  creation_enabled?: boolean;
+  animated_enabled?: boolean;
+  min_app_version?: string | null;
+}
+
+/** Un signalement de sticker perso — GET /admin/sticker-reports. */
+export interface StickerReportRow {
+  id: number;
+  assetId: number;
+  reporterId: number;
+  /** Motif TINYINT côté base ; à défaut une chaîne, affichée telle quelle. */
+  reason: number | string;
+  status: number;
+  createdAt: string | null;
+  assetStatus: StickerAssetStatus;
+  url: string;
+  thumbUrl: string | null;
+  reporterNom: string | null;
+  reporterPseudo: string | null;
+}
+
+/** Corps d'un 422 STICKER_PACK_INCOMPLETE à la publication. */
+export interface StickerPackIncomplete {
+  error: string;
+  code: "STICKER_PACK_INCOMPLETE";
+  missing: string[];
+}
+
+// ── Documents sensibles : enquête par empreinte (super-admin) ─────────────
+
+export type GesteSensible = "CONSULTATION" | "TELECHARGEMENT" | "PARTAGE" | "TRANSFERT";
+export type CompteStatut = "actif" | "banni" | "suppression_programmee" | "supprime";
+
+export interface EmpreintePersonne {
+  id: number;
+  nom: string | null;
+  pseudo: string | null;
+  numero: string | null;
+  avatarUrl: string | null;
+  typeCompte: number | null;
+  statut: CompteStatut;
+  suppressionPrevueLe: string | null;
+}
+
+export interface EmpreinteSession {
+  appareilId: string;
+  /** false : session d'avant la migration 026, ou effacée avec le compte. */
+  connue: boolean;
+  nom?: string | null;
+  plateforme?: string | null;
+  ip?: string | null;
+  connexion?: "password" | "register" | "qr" | null;
+  ouverteLe?: string | null;
+  derniereActivite?: string | null;
+  revoqueeLe?: string | null;
+  autresComptes?: { id: number; nom: string | null; numero: string | null }[];
+}
+
+export interface EmpreinteEvenement {
+  id: number;
+  geste: GesteSensible;
+  date: string;
+  empreinte: string | null;
+  appareil: string | null;
+  cetteCopie: boolean;
+  personne: { id: number; nom: string | null; numero: string | null; supprime: boolean };
+}
+
+export interface EmpreinteFiche {
+  empreinte: string;
+  geste: GesteSensible;
+  date: string;
+  appareil: string | null;
+  auteur: EmpreintePersonne;
+  expediteur: EmpreintePersonne;
+  session: EmpreinteSession | null;
+  document: {
+    msgID: number;
+    nom: string | null;
+    type: number | null;
+    taille: number | null;
+    envoyeLe: string | null;
+    etat: "present" | "supprime" | "purge";
+  };
+  conversation: { id: number; existe: boolean; groupe: boolean | null; nom: string | null; membres: number };
+  historique: { tronque: boolean; evenements: EmpreinteEvenement[] };
+  sortiesAuteur: {
+    total: number;
+    dernieres: { empreinte: string; geste: GesteSensible; date: string; document: { msgID: number; nom: string | null } }[];
+  };
+  verifications: { date: string; motif: string | null; trouvee: boolean; admin: { id: number; nom: string | null } | null }[];
+}
+
+export interface DocumentsSensiblesResume {
+  consultations: number;
+  copies: number;
+  derniereCopie: string | null;
+  copiesDeSesEnvois: number;
 }
 
 // ── Coffre-fort (GET /admin/safebox) ────────────────────────────────────────
