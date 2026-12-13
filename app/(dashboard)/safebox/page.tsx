@@ -66,19 +66,29 @@ interface Brouillon {
   baseGo: string;
   maxFichierMo: string;
   maxFichierPlusMo: string;
-  telechargements: string;
   profondeur: string;
   dossiers: string;
+  sortieFacteur: string;
+  sortiePlancherGo: string;
+  sortieExpediteurGo: string;
+  sortieExpediteurPlusGo: string;
+  sortieCompte: string;
   extensions: Record<SafeboxFamily, string>;
 }
+
+const enGo = (v: number) => String(Math.round((v / Gio) * 100) / 100);
 
 const depuisReglages = (s: SafeboxAdminSettings): Brouillon => ({
   baseGo: String(Math.round((s.baseQuotaBytes / Gio) * 100) / 100),
   maxFichierMo: String(Math.round(s.maxFileBytes / Mio)),
   maxFichierPlusMo: String(Math.round(s.maxFileBytesPlus / Mio)),
-  telechargements: String(s.shareDownloadsPerDay),
   profondeur: String(s.maxDepth),
   dossiers: String(s.maxFolders),
+  sortieFacteur: String(s.egressFileFactor ?? 0),
+  sortiePlancherGo: enGo(s.egressFileFloorBytes ?? 0),
+  sortieExpediteurGo: enGo(s.egressSenderDailyBytes ?? 0),
+  sortieExpediteurPlusGo: enGo(s.egressSenderDailyBytesPlus ?? 0),
+  sortieCompte: String(s.egressPersonalQuotaFactor ?? 0),
   extensions: Object.fromEntries(
     FAMILLES.map((f) => [f.cle, (s.extensions?.[f.cle] ?? []).join(", ")]),
   ) as Record<SafeboxFamily, string>,
@@ -102,10 +112,36 @@ function differences(s: SafeboxAdminSettings, b: Brouillon): { payload: SafeboxS
     else payload.base_quota_bytes = Math.round(go * Gio);
   }
 
-  const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo">, keyof SafeboxSettingsPayload, string, number]> = [
+  // Budget de sortie : 0 = sans limite, donc 0 est permis ici.
+  const facteurs: Array<["sortieFacteur" | "sortieCompte", "egress_file_factor" | "egress_personal_quota_factor", string]> = [
+    ["sortieFacteur", "egress_file_factor", "Sortie par fichier"],
+    ["sortieCompte", "egress_personal_quota_factor", "Téléchargements par compte"],
+  ];
+  for (const [cle, champ, libelle] of facteurs) {
+    if (b[cle].trim() === affiche[cle]) continue;
+    const v = /^\d+$/.test(b[cle].trim()) ? Number(b[cle].trim()) : NaN;
+    if (!Number.isSafeInteger(v) || v > 1000) erreurs.push(`${libelle} : un entier de 0 à 1000`);
+    else payload[champ] = v;
+  }
+  const enGoDuBrouillon: Array<[keyof Brouillon, keyof SafeboxSettingsPayload, string]> = [
+    ["sortiePlancherGo", "egress_file_floor_bytes", "Plancher par fichier"],
+    ["sortieExpediteurGo", "egress_sender_daily_bytes", "Sortie par expéditeur"],
+    ["sortieExpediteurPlusGo", "egress_sender_daily_bytes_plus", "Sortie par expéditeur avec Plus"],
+  ];
+  for (const [cle, champ, libelle] of enGoDuBrouillon) {
+    const texte = (b[cle] as string).trim();
+    if (texte === affiche[cle]) continue;
+    const go = Number(texte.replace(",", "."));
+    if (!/^\d+([.,]\d+)?$/.test(texte) || !Number.isFinite(go)) { erreurs.push(`${libelle} : un nombre de Go`); continue; }
+    (payload as Record<string, number>)[champ] = Math.round(go * Gio);
+  }
+  const gratuit = payload.egress_sender_daily_bytes ?? s.egressSenderDailyBytes;
+  const avecPlus = payload.egress_sender_daily_bytes_plus ?? s.egressSenderDailyBytesPlus;
+  if (gratuit > 0 && avecPlus > 0 && avecPlus < gratuit) erreurs.push("La sortie avec Plus ne peut pas être plus petite que sans abonnement");
+
+  const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo" | "sortieFacteur" | "sortiePlancherGo" | "sortieExpediteurGo" | "sortieExpediteurPlusGo" | "sortieCompte">, keyof SafeboxSettingsPayload, string, number]> = [
     ["maxFichierMo", "max_file_bytes", "Taille maximale d'un fichier", Mio],
     ["maxFichierPlusMo", "max_file_bytes_plus", "Taille maximale avec Plus", Mio],
-    ["telechargements", "share_downloads_per_day", "Téléchargements par jour", 1],
     ["profondeur", "max_depth", "Profondeur des dossiers", 1],
     ["dossiers", "max_folders", "Nombre de dossiers", 1],
   ];
@@ -179,10 +215,24 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
           {champ("Espace gratuit", "baseGo", "Go", "L'espace avec Plus se règle sur chaque plan (Abonnement).")}
           {champ("Fichier max.", "maxFichierMo", "Mo", "Envoi et partage, sans abonnement.")}
           {champ("Fichier max. avec Plus", "maxFichierPlusMo", "Mo")}
-          {champ("Téléchargements d'un fichier reçu", "telechargements", "/ 24 h", "Par destinataire. L'expéditeur n'est pas limité.")}
           {champ("Profondeur des dossiers", "profondeur", "niv.")}
           {champ("Dossiers par coffre", "dossiers", "max.")}
         </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Budget de sortie (par 24 heures)</legend>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Octets téléchargés chez MEGA. Au-delà, l&apos;application dit « réessayez à… ».
+            Ce qu&apos;on a déposé soi-même n&apos;entre que dans le budget par compte. 0 = sans limite.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {champ("Par fichier", "sortieFacteur", "× taille", "Une vidéo de 1 Go à ×10 sort 10 fois par jour.")}
+            {champ("Plancher par fichier", "sortiePlancherGo", "Go", "Les petits fichiers ne sont pas gênés.")}
+            {champ("Par expéditeur", "sortieExpediteurGo", "Go", "Tous ses partages réunis.")}
+            {champ("Par expéditeur avec Plus", "sortieExpediteurPlusGo", "Go")}
+            {champ("Par compte, tout compris", "sortieCompte", "× espace", "Ses fichiers et les partages reçus. ×3 : 3 Go par jour pour 1 Go d'espace.")}
+          </div>
+        </fieldset>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Extensions par famille</legend>
@@ -310,7 +360,8 @@ export default function SafeboxPage() {
               value={data.totals.shares30d}
               icon={Share2}
               color="#10b981"
-              subtitle={`${n(data.totals.shareDownloads30d)} téléchargement(s)`}
+              subtitle={`${n(data.totals.shareDownloads30d)} téléchargement(s)`
+                + (data.totals.egressBytes24h != null ? ` · ${octets(data.totals.egressBytes24h)} sortis sur 24 h` : "")}
             />
           </div>
 

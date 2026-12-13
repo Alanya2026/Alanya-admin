@@ -1624,7 +1624,15 @@ export interface SafeboxAdminSettings {
   maxFileBytesPlus: number;
   maxDepth: number;
   maxFolders: number;
-  shareDownloadsPerDay: number;
+  /** Budget de sortie sur 24 h (migration 118) : un fichier sort au plus ce facteur × sa taille ; 0 = sans limite. */
+  egressFileFactor: number;
+  /** … jamais moins que ce plancher, pour ne pas gêner les petits fichiers. */
+  egressFileFloorBytes: number;
+  /** Ce que les partages d'un expéditeur font sortir par 24 h ; 0 = sans limite. */
+  egressSenderDailyBytes: number;
+  egressSenderDailyBytesPlus: number;
+  /** Tout ce qu'un compte télécharge par 24 h (ses fichiers compris), en fois l'espace de son coffre ; 0 = sans limite (migration 119). */
+  egressPersonalQuotaFactor: number;
   extensions: Record<SafeboxFamily, string[]>;
   lastReconcileAt: string | null;
 }
@@ -1643,6 +1651,9 @@ export interface SafeboxAdmin {
     shareDownloads30d: number;
     /** Fichiers dont le contenu manquait chez MEGA au dernier rapprochement ; null sans la migration 106. */
     lostFiles: number | null;
+    /** Octets remis aux téléchargements (estimation, migration 118) ; null sans la migration. */
+    egressBytes24h: number | null;
+    egressBytes30d: number | null;
   };
   /** Les 50 plus récents de ces fichiers, pour prévenir leurs propriétaires. */
   lost: Array<{
@@ -1661,7 +1672,11 @@ export interface SafeboxSettingsPayload {
   max_file_bytes_plus?: number;
   max_depth?: number;
   max_folders?: number;
-  share_downloads_per_day?: number;
+  egress_file_factor?: number;
+  egress_file_floor_bytes?: number;
+  egress_sender_daily_bytes?: number;
+  egress_sender_daily_bytes_plus?: number;
+  egress_personal_quota_factor?: number;
   extensions?: Record<SafeboxFamily, string[]> | null;
 }
 
