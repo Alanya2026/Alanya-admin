@@ -50,7 +50,7 @@ function Jauge({ titre, f, mois }: { titre: string; f: SafeboxEgressWindow; mois
         </div>
       )}
       <p className="text-xs text-zinc-500">
-        {p != null ? `${p} % · ` : ""}repart {mois ? `le ${reprise(f.resetsAt, true)}` : `à ${reprise(f.resetsAt, false)}`}
+        {p != null ? `${p} % · ` : ""}se réinitialise {mois ? `le ${reprise(f.resetsAt, true)}` : `à ${reprise(f.resetsAt, false)}`}
       </p>
     </div>
   );

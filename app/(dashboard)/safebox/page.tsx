@@ -236,13 +236,13 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
           <legend className="text-sm font-medium">Limites de téléchargement</legend>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
             Comptées chez celui qui télécharge, quand le serveur remet les adresses du fichier : un téléchargement
-            annulé compte quand même. Les jours et les mois repartent à minuit, heure de Douala. 0 = sans limite.
+            annulé compte quand même. Les compteurs du jour et du mois se réinitialisent à minuit, heure de Douala. 0 = sans limite.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {brouillon.sortieMois !== "" || reglages.egressMonthlyFactor != null
               ? champ("Par compte et par mois", "sortieMois", "× espace",
                 [exempleFacteur(brouillon.sortieMois, reglages.baseQuotaBytes, "mois"),
-                  "Repart le 1er. Ses propres fichiers comptent sans jamais être bloqués."].filter(Boolean).join(" "))
+                  "Se réinitialise le 1er du mois. Ses propres fichiers comptent sans jamais être bloqués."].filter(Boolean).join(" "))
               : null}
             {champ("Par compte et par jour", "sortieCompte", "× espace",
               [exempleFacteur(brouillon.sortieCompte, reglages.baseQuotaBytes, "jour"),
