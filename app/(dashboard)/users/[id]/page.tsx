@@ -11,6 +11,7 @@ import { AccountBadgeLabel, isOfficialAlanyaAccount } from "@/components/account
 import { SubscriptionCard } from "@/components/billing/SubscriptionCard";
 import { PhoneHistoryCard } from "@/components/users/PhoneHistoryCard";
 import { DocumentsSensiblesCard } from "@/components/users/DocumentsSensiblesCard";
+import { SafeboxUsageCard } from "@/components/users/SafeboxUsageCard";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -377,6 +378,8 @@ export default function UserDetailPage() {
           <PhoneHistoryCard userId={id} />
 
           {can("documents.trace") && <DocumentsSensiblesCard userId={id} />}
+
+          {can("safebox.read") && <SafeboxUsageCard userId={id} />}
         </div>
 
         {/* Activity + Logins */}

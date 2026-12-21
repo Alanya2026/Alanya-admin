@@ -31,8 +31,9 @@ import { useToast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSafeboxAdmin, useUpdateSafeboxSettings } from "@/hooks/useSafebox";
 import { cn } from "@/lib/utils";
+import { exempleFacteur, nomDuMois } from "@/lib/safebox-limits";
 import type {
-  SafeboxAdmin, SafeboxAdminSettings, SafeboxFamily, SafeboxSettingsPayload, SafeboxStorageMode,
+  SafeboxAdmin, SafeboxAdminSettings, SafeboxEgressMonth, SafeboxFamily, SafeboxSettingsPayload, SafeboxStorageMode,
 } from "@/types";
 
 const Mio = 1024 ** 2;
@@ -75,6 +76,9 @@ interface Brouillon {
   sortieExpediteurGo: string;
   sortieExpediteurPlusGo: string;
   sortieCompte: string;
+  /** Migration 123 ; vide si le serveur ne connaît pas encore ce réglage. */
+  sortieMois: string;
+  parPartage: string;
   extensions: Record<SafeboxFamily, string>;
 }
 
@@ -91,6 +95,8 @@ const depuisReglages = (s: SafeboxAdminSettings): Brouillon => ({
   sortieExpediteurGo: enGo(s.egressSenderDailyBytes ?? 0),
   sortieExpediteurPlusGo: enGo(s.egressSenderDailyBytesPlus ?? 0),
   sortieCompte: String(s.egressPersonalQuotaFactor ?? 0),
+  sortieMois: s.egressMonthlyFactor == null ? "" : String(s.egressMonthlyFactor),
+  parPartage: s.shareDownloadsPerDay == null ? "" : String(s.shareDownloadsPerDay),
   extensions: Object.fromEntries(
     FAMILLES.map((f) => [f.cle, (s.extensions?.[f.cle] ?? []).join(", ")]),
   ) as Record<SafeboxFamily, string>,
@@ -115,14 +121,18 @@ function differences(s: SafeboxAdminSettings, b: Brouillon): { payload: SafeboxS
   }
 
   // Budget de sortie : 0 = sans limite, donc 0 est permis ici.
-  const facteurs: Array<["sortieFacteur" | "sortieCompte", "egress_file_factor" | "egress_personal_quota_factor", string]> = [
-    ["sortieFacteur", "egress_file_factor", "Sortie par fichier"],
-    ["sortieCompte", "egress_personal_quota_factor", "Téléchargements par compte"],
+  type Facteur = "sortieFacteur" | "sortieCompte" | "sortieMois" | "parPartage";
+  type ChampFacteur = "egress_file_factor" | "egress_personal_quota_factor" | "egress_monthly_factor" | "share_downloads_per_day";
+  const facteurs: Array<[Facteur, ChampFacteur, string, number]> = [
+    ["sortieFacteur", "egress_file_factor", "Par fichier", 1000],
+    ["sortieCompte", "egress_personal_quota_factor", "Par compte et par jour", 1000],
+    ["sortieMois", "egress_monthly_factor", "Par compte et par mois", 100],
+    ["parPartage", "share_downloads_per_day", "Par personne et par partage", 1000],
   ];
-  for (const [cle, champ, libelle] of facteurs) {
+  for (const [cle, champ, libelle, max] of facteurs) {
     if (b[cle].trim() === affiche[cle]) continue;
     const v = /^\d+$/.test(b[cle].trim()) ? Number(b[cle].trim()) : NaN;
-    if (!Number.isSafeInteger(v) || v > 1000) erreurs.push(`${libelle} : un entier de 0 à 1000`);
+    if (!Number.isSafeInteger(v) || v > max) erreurs.push(`${libelle} : un entier de 0 à ${max}`);
     else payload[champ] = v;
   }
   const enGoDuBrouillon: Array<[keyof Brouillon, keyof SafeboxSettingsPayload, string]> = [
@@ -141,7 +151,7 @@ function differences(s: SafeboxAdminSettings, b: Brouillon): { payload: SafeboxS
   const avecPlus = payload.egress_sender_daily_bytes_plus ?? s.egressSenderDailyBytesPlus;
   if (gratuit > 0 && avecPlus > 0 && avecPlus < gratuit) erreurs.push("La sortie avec Plus ne peut pas être plus petite que sans abonnement");
 
-  const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo" | "sortieFacteur" | "sortiePlancherGo" | "sortieExpediteurGo" | "sortieExpediteurPlusGo" | "sortieCompte">, keyof SafeboxSettingsPayload, string, number]> = [
+  const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo" | "sortieFacteur" | "sortiePlancherGo" | "sortieExpediteurGo" | "sortieExpediteurPlusGo" | "sortieCompte" | "sortieMois" | "parPartage">, keyof SafeboxSettingsPayload, string, number]> = [
     ["maxFichierMo", "max_file_bytes", "Taille maximale d'un fichier", Mio],
     ["maxFichierPlusMo", "max_file_bytes_plus", "Taille maximale avec Plus", Mio],
     ["profondeur", "max_depth", "Profondeur des dossiers", 1],
@@ -190,7 +200,7 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
     });
   };
 
-  const champ = (libelle: string, cle: keyof Omit<Brouillon, "extensions">, suffixe: string, aide?: string) => (
+  const champ = (libelle: string, cle: keyof Omit<Brouillon, "extensions">, suffixe: string, aide?: string | null) => (
     <label className="space-y-1.5">
       <span className="text-sm font-medium">{libelle}</span>
       <div className="relative">
@@ -222,17 +232,43 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Budget de sortie (par 24 heures)</legend>
+          <legend className="text-sm font-medium">Limites de téléchargement</legend>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Octets téléchargés chez MEGA. Au-delà, l&apos;application dit « réessayez à… ».
-            Ce qu&apos;on a déposé soi-même n&apos;entre que dans le budget par compte. 0 = sans limite.
+            Comptées chez celui qui télécharge, quand le serveur remet les adresses du fichier : un téléchargement
+            annulé compte quand même. Les jours et les mois repartent à minuit, heure de Douala. 0 = sans limite.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {champ("Par fichier", "sortieFacteur", "× taille", "Une vidéo de 1 Go à ×10 sort 10 fois par jour.")}
+            {brouillon.sortieMois !== "" || reglages.egressMonthlyFactor != null
+              ? champ("Par compte et par mois", "sortieMois", "× espace",
+                [exempleFacteur(brouillon.sortieMois, reglages.baseQuotaBytes, "mois"),
+                  "Repart le 1er. Ses propres fichiers comptent sans jamais être bloqués."].filter(Boolean).join(" "))
+              : null}
+            {champ("Par compte et par jour", "sortieCompte", "× espace",
+              [exempleFacteur(brouillon.sortieCompte, reglages.baseQuotaBytes, "jour"),
+                "Tout compris, ses propres fichiers aussi."].filter(Boolean).join(" "))}
+            {brouillon.parPartage !== "" || reglages.shareDownloadsPerDay != null
+              ? champ("Par personne et par partage", "parPartage", "/ jour",
+                "Une reprise dans les 2 h ne compte pas. L'expéditeur n'est jamais limité.")
+              : null}
+            {champ("Par fichier", "sortieFacteur", "× taille", "Sur 24 h glissantes. Une vidéo de 1 Go à ×10 sort 10 fois par jour.")}
             {champ("Plancher par fichier", "sortiePlancherGo", "Go", "Les petits fichiers ne sont pas gênés.")}
-            {champ("Par expéditeur", "sortieExpediteurGo", "Go", "Tous ses partages réunis.")}
+          </div>
+          {reglages.egressMonthlyFactor == null && (
+            <p className="text-xs text-amber-600">
+              Limite du mois et compteur par partage : le serveur n&apos;est pas encore à jour (migration 123).
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Ancienne limite par expéditeur (par 24 heures)</legend>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Éteinte depuis le 21/12/2026 (0) : on compte chez celui qui télécharge, sinon l&apos;expéditeur paierait une
+            seconde fois. À rallumer seulement en cas d&apos;abus.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {champ("Par expéditeur", "sortieExpediteurGo", "Go", "Tous ses partages réunis. 0 = éteinte.")}
             {champ("Par expéditeur avec Plus", "sortieExpediteurPlusGo", "Go")}
-            {champ("Par compte, tout compris", "sortieCompte", "× espace", "Ses fichiers et les partages reçus. ×3 : 3 Go par jour pour 1 Go d'espace.")}
           </div>
         </fieldset>
 
@@ -477,6 +513,79 @@ function CarteStockage({ data, modifiable }: { data: SafeboxAdmin; modifiable: b
   );
 }
 
+// ── Téléchargements du mois (21/12/2026, migration 123) ────────────────────
+
+function CarteMois({ mois }: { mois: SafeboxEgressMonth }) {
+  return (
+    <Card className="border-0 shadow-sm bg-white dark:bg-zinc-900">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Téléchargements de {nomDuMois(mois.period)}</CardTitle>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Ce que les inscrits ont téléchargé ce mois-ci (leurs fichiers, les partages reçus, les copies gardées).
+          Une estimation : le compteur réel est celui du fournisseur.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+            <div className="text-xs text-zinc-500">Total du mois</div>
+            <div className="text-xl font-semibold tabular-nums">{octets(mois.bytes)}</div>
+          </div>
+          <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+            <div className="text-xs text-zinc-500">Comptes à 80 % de leur limite</div>
+            <div className="text-xl font-semibold tabular-nums text-amber-600">{n(mois.accountsAt80)}</div>
+          </div>
+          <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+            <div className="text-xs text-zinc-500">Comptes à 100 %</div>
+            <div className="text-xl font-semibold tabular-nums text-red-600">{n(mois.accountsAt100)}</div>
+          </div>
+        </div>
+        {mois.topDownloaders.length === 0 ? (
+          <p className="text-sm text-zinc-500">Aucun téléchargement ce mois-ci.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Plus gros téléchargeurs</TableHead>
+                <TableHead className="text-right">Ses fichiers</TableHead>
+                <TableHead className="text-right">Reçus</TableHead>
+                <TableHead className="text-right">Copies gardées</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {mois.topDownloaders.map((u) => (
+                <TableRow key={u.alanyaID}>
+                  <TableCell>
+                    <Link href={`/users/${u.alanyaID}`} className="font-medium hover:underline">
+                      {u.name || `#${u.alanyaID}`}
+                    </Link>
+                    {u.alertLevel > 0 && (
+                      <span className={cn(
+                        "ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                        u.alertLevel >= 100
+                          ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+                          : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+                      )}>
+                        {u.alertLevel} %
+                      </span>
+                    )}
+                    {u.phone && <span className="block text-xs text-zinc-500 tabular-nums">{u.phone}</span>}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{octets(u.ownBytes)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{octets(u.receivedBytes)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{octets(u.keptBytes)}</TableCell>
+                  <TableCell className="text-right font-medium tabular-nums">{octets(u.bytes)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Page ────────────────────────────────────────────────────────────────────
 
 export default function SafeboxPage() {
@@ -673,6 +782,8 @@ export default function SafeboxPage() {
               </CardContent>
             </Card>
           )}
+
+          {data.egressMonth && <CarteMois mois={data.egressMonth} />}
 
           <CarteStockage data={data} modifiable={superAdmin} />
 

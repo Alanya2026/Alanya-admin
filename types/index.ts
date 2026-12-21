@@ -1642,8 +1642,12 @@ export interface SafeboxAdminSettings {
   /** Ce que les partages d'un expéditeur font sortir par 24 h ; 0 = sans limite. */
   egressSenderDailyBytes: number;
   egressSenderDailyBytesPlus: number;
-  /** Tout ce qu'un compte télécharge par 24 h (ses fichiers compris), en fois l'espace de son coffre ; 0 = sans limite (migration 119). */
+  /** Tout ce qu'un compte télécharge par jour (ses fichiers compris), en fois l'espace de son coffre ; repart à minuit (Douala) depuis le 21/12/2026 ; 0 = sans limite (migration 119). */
   egressPersonalQuotaFactor: number;
+  /** Téléchargements d'un compte par mois calendaire, en fois l'espace offert ; 0 = sans limite (migration 123). Absent d'un ancien serveur. */
+  egressMonthlyFactor?: number;
+  /** Téléchargements permis par personne et par jour pour un même partage ; 0 = sans limite. Absent d'un ancien serveur. */
+  shareDownloadsPerDay?: number;
   /** Où vont les nouveaux fichiers (migration 121) : tout MEGA, tout Cloudflare, ou répartis par compte. */
   storageMode: SafeboxStorageMode;
   /** Mode « répartir » : part des comptes chez Cloudflare (0 à 100). */
@@ -1682,6 +1686,48 @@ export interface SafeboxAdmin {
   topUsers: Array<{ alanyaID: number; name: string | null; phone: string | null; files: number; bytes: number }>;
   settings: SafeboxAdminSettings;
   providers?: Record<'mega' | 'r2', SafeboxProviderStats>;
+  /** Le mois en cours (migration 123) ; null sans la migration, absent d'un ancien serveur. */
+  egressMonth?: SafeboxEgressMonth | null;
+}
+
+export interface SafeboxTopDownloader {
+  alanyaID: number;
+  name: string | null;
+  phone: string | null;
+  ownBytes: number;
+  receivedBytes: number;
+  keptBytes: number;
+  bytes: number;
+  /** Dernière alerte reçue ce mois-ci : 0, 80 ou 100. */
+  alertLevel: number;
+}
+
+export interface SafeboxEgressMonth {
+  /** AAAA-MM, heure de Douala. */
+  period: string;
+  bytes: number;
+  accountsAt80: number;
+  accountsAt100: number;
+  topDownloaders: SafeboxTopDownloader[];
+}
+
+/** Téléchargements face à une limite ; limitBytes null = sans limite. */
+export interface SafeboxEgressWindow {
+  usedBytes: number;
+  limitBytes: number | null;
+  resetsAt: string;
+}
+
+/** GET /admin/users/:id/safebox — le coffre d'un inscrit. */
+export interface UserSafebox {
+  /** false : l'inscrit n'a jamais ouvert son coffre. */
+  vault: boolean;
+  quotaBytes: number;
+  plus: boolean;
+  usedBytes: number;
+  trashBytes: number;
+  originalBytes: number;
+  egress: { day: SafeboxEgressWindow | null; month: SafeboxEgressWindow | null };
 }
 
 /** Corps de PUT /admin/safebox/settings — snake_case, champs facultatifs. */
@@ -1696,6 +1742,8 @@ export interface SafeboxSettingsPayload {
   egress_sender_daily_bytes?: number;
   egress_sender_daily_bytes_plus?: number;
   egress_personal_quota_factor?: number;
+  egress_monthly_factor?: number;
+  share_downloads_per_day?: number;
   storage_mode?: SafeboxStorageMode;
   storage_r2_percent?: number;
   storage_mega_cap_bytes?: number;
