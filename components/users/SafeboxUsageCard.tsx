@@ -2,9 +2,11 @@
 
 /**
  * Encart « Coffre-fort » de la fiche d'un compte (21/12/2026) : espace offert
- * et occupé, téléchargements du jour et du mois face aux limites, et l'état
- * du code PIN. Le super-admin peut retirer le PIN d'un inscrit qui n'a plus
- * accès à son e-mail (journalisé, l'inscrit est prévenu par e-mail).
+ * et occupé, téléchargements du jour et du mois face aux limites.
+ *
+ * Code PIN : rien n'apparaît tant que l'inscrit n'a pas demandé d'aide depuis
+ * son application. Avec une demande, le super-admin peut retirer le code 24 h
+ * après, une fois l'identité vérifiée (journalisé, l'inscrit est prévenu).
  */
 
 import { useState } from "react";
@@ -18,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useDeleteUserSafeboxPin, useUserSafebox } from "@/hooks/useSafebox";
-import { etatDuPin, niveau, octets, pourcentage } from "@/lib/safebox-limits";
+import { aideDisponible, dateDouala, etatDuPin, niveau, octets, pourcentage } from "@/lib/safebox-limits";
 import { cn } from "@/lib/utils";
 import type { SafeboxEgressWindow } from "@/types";
 
@@ -90,16 +92,28 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
             {!data.egress.month && (
               <p className="text-xs text-zinc-500">Limite du mois : le serveur n&apos;est pas encore à jour (migration 123).</p>
             )}
-            {etatPin && (
+            {etatPin && data.pin && (
               <div className="space-y-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                  Demande d&apos;aide envoyée le {dateDouala(data.pin.help.createdAt)} depuis son application : code PIN
+                  oublié, plus d&apos;accès à son e-mail.
+                  {data.pin.help.message && <span className="mt-1 block italic">« {data.pin.help.message} »</span>}
+                </p>
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <span className="text-zinc-500">Code PIN</span>
                   <span className="text-right font-medium">{etatPin}</span>
                 </div>
-                {data.pin?.enabled && can("safebox.settings") && (
-                  <Button variant="outline" size="sm" className="w-full" onClick={() => setConfirmer(true)}>
-                    Retirer le code PIN
-                  </Button>
+                {data.pin.enabled && can("safebox.settings") && (
+                  aideDisponible(data.pin.help) ? (
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => setConfirmer(true)}>
+                      Retirer le code PIN
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-zinc-500">
+                      Retrait possible à partir du {dateDouala(data.pin.help.availableAt)} : l&apos;inscrit a 24 heures pour
+                      annuler si ce n&apos;est pas lui.
+                    </p>
+                  )
                 )}
               </div>
             )}
@@ -112,9 +126,10 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
           <DialogHeader>
             <DialogTitle>Retirer le code PIN du coffre ?</DialogTitle>
             <DialogDescription>
-              À faire seulement pour un inscrit qui a oublié son code et n&apos;a plus accès à son adresse e-mail,
-              après avoir vérifié son identité. Son coffre s&apos;ouvrira de nouveau sans code. L&apos;action est
-              notée dans le journal et l&apos;inscrit est prévenu par e-mail s&apos;il en a un.
+              L&apos;inscrit l&apos;a demandé depuis son application. Avant de continuer, vérifiez que c&apos;est bien
+              lui : appelez le numéro du compte et posez des questions que seul le titulaire connaît. Son coffre
+              s&apos;ouvrira de nouveau sans code. L&apos;action est notée dans le journal et l&apos;inscrit est
+              prévenu sur ses appareils et par e-mail.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -127,7 +142,12 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
                   addToast({ title: "Code PIN retiré", description: "L'inscrit a été prévenu.", variant: "success" });
                   setConfirmer(false);
                 },
-                onError: () => addToast({ title: "Impossible de retirer le code PIN", variant: "error" }),
+                onError: (e) => addToast({
+                  title: "Impossible de retirer le code PIN",
+                  description: (e as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.message
+                    ?? (e as { response?: { data?: { error?: string } } })?.response?.data?.error,
+                  variant: "error",
+                }),
               })}
             >
               {retirer.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}

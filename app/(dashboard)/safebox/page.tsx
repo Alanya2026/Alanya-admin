@@ -31,9 +31,10 @@ import { useToast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSafeboxAdmin, useUpdateSafeboxSettings } from "@/hooks/useSafebox";
 import { cn } from "@/lib/utils";
-import { exempleFacteur, nomDuMois } from "@/lib/safebox-limits";
+import { aideDisponible, dateDouala, exempleFacteur, nomDuMois } from "@/lib/safebox-limits";
 import type {
-  SafeboxAdmin, SafeboxAdminSettings, SafeboxEgressMonth, SafeboxFamily, SafeboxSettingsPayload, SafeboxStorageMode,
+  SafeboxAdmin, SafeboxAdminSettings, SafeboxEgressMonth, SafeboxFamily, SafeboxPinHelpRequest, SafeboxSettingsPayload,
+  SafeboxStorageMode,
 } from "@/types";
 
 const Mio = 1024 ** 2;
@@ -513,6 +514,51 @@ function CarteStockage({ data, modifiable }: { data: SafeboxAdmin; modifiable: b
   );
 }
 
+// ── Demandes d'aide pour un code PIN oublié (21/12/2026, migration 125) ────
+
+function CarteAidesPin({ demandes }: { demandes: SafeboxPinHelpRequest[] }) {
+  return (
+    <Card className="border-0 shadow-sm bg-white dark:bg-zinc-900 ring-1 ring-amber-300/60">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Demandes d&apos;aide : code PIN oublié ({n(demandes.length)})</CardTitle>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Faites par les inscrits depuis leur application, sans accès à leur e-mail. Vérifiez l&apos;identité (appel au
+          numéro du compte) avant de retirer le code depuis la fiche. Retrait possible 24 heures après la demande.
+        </p>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Inscrit</TableHead>
+              <TableHead>Message</TableHead>
+              <TableHead className="text-right">Demandée le</TableHead>
+              <TableHead className="text-right">Retrait possible</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {demandes.map((d) => (
+              <TableRow key={d.id}>
+                <TableCell>
+                  <Link href={`/users/${d.alanyaID}`} className="font-medium hover:underline">
+                    {d.name || `#${d.alanyaID}`}
+                  </Link>
+                  {d.phone && <span className="block text-xs text-zinc-500 tabular-nums">{d.phone}</span>}
+                </TableCell>
+                <TableCell className="max-w-[18rem] truncate text-sm">{d.message ?? "—"}</TableCell>
+                <TableCell className="text-right tabular-nums">{dateDouala(d.createdAt)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {aideDisponible(d) ? <span className="font-medium text-emerald-600">maintenant</span> : dateDouala(d.availableAt)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Téléchargements du mois (21/12/2026, migration 123) ────────────────────
 
 function CarteMois({ mois }: { mois: SafeboxEgressMonth }) {
@@ -782,6 +828,8 @@ export default function SafeboxPage() {
               </CardContent>
             </Card>
           )}
+
+          {data.pinHelp && data.pinHelp.length > 0 && <CarteAidesPin demandes={data.pinHelp} />}
 
           {data.egressMonth && <CarteMois mois={data.egressMonth} />}
 

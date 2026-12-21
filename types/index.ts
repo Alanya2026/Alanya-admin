@@ -1688,6 +1688,8 @@ export interface SafeboxAdmin {
   providers?: Record<'mega' | 'r2', SafeboxProviderStats>;
   /** Le mois en cours (migration 123) ; null sans la migration, absent d'un ancien serveur. */
   egressMonth?: SafeboxEgressMonth | null;
+  /** Demandes d'aide ouvertes pour un code PIN oublié (migration 125) ; null sans la migration. */
+  pinHelp?: SafeboxPinHelpRequest[] | null;
 }
 
 export interface SafeboxTopDownloader {
@@ -1728,7 +1730,7 @@ export interface UserSafebox {
   trashBytes: number;
   originalBytes: number;
   egress: { day: SafeboxEgressWindow | null; month: SafeboxEgressWindow | null };
-  /** Code PIN (migration 124) ; null sans la migration, absent d'un ancien serveur. */
+  /** Code PIN : null tant que l'inscrit n'a pas demandé d'aide (décision du 21/12/2026). */
   pin?: UserSafeboxPin | null;
 }
 
@@ -1740,6 +1742,24 @@ export interface UserSafeboxPin {
   lockedUntil: string | null;
   /** 10 essais ratés : seul le code reçu par e-mail débloque. */
   emailOnly: boolean;
+  /** La demande d'aide de l'inscrit : sans elle, le serveur ne rend rien du code PIN. */
+  help: SafeboxPinHelp;
+}
+
+/** Une demande d'aide pour un code PIN oublié (migration 125). */
+export interface SafeboxPinHelp {
+  id: number;
+  createdAt: string;
+  /** Retrait possible à partir de (demande + 24 h). */
+  availableAt: string;
+  expiresAt: string;
+  message: string | null;
+}
+
+export interface SafeboxPinHelpRequest extends SafeboxPinHelp {
+  alanyaID: number;
+  name: string | null;
+  phone: string | null;
 }
 
 /** Corps de PUT /admin/safebox/settings — snake_case, champs facultatifs. */

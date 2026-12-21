@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { etatDuPin, exempleFacteur, niveau, nomDuMois, octets, pourcentage } from "./safebox-limits";
+import { aideDisponible, dateDouala, etatDuPin, exempleFacteur, niveau, nomDuMois, octets, pourcentage } from "./safebox-limits";
 
 const Gio = 1024 ** 3;
 const Mio = 1024 ** 2;
@@ -66,5 +66,15 @@ describe("etatDuPin", () => {
       .toBe("Activé · en attente jusqu'à 11:15 (trop d'essais)");
     expect(etatDuPin({ enabled: true, lockedUntil: null, emailOnly: true, failedCount: 10 }, t))
       .toBe("Bloqué : trop d'essais, déblocage par e-mail seulement");
+  });
+});
+
+describe("demande d'aide", () => {
+  it("retrait possible 24 h après, heure de Douala", () => {
+    const aide = { availableAt: "2026-12-22T09:05:00Z" };
+    expect(aideDisponible(aide, new Date("2026-12-22T09:04:59Z"))).toBe(false);
+    expect(aideDisponible(aide, new Date("2026-12-22T09:05:00Z"))).toBe(true);
+    expect(aideDisponible(null)).toBe(false);
+    expect(dateDouala("2026-12-22T09:05:00Z")).toContain("10:05");
   });
 });

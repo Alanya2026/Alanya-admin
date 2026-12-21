@@ -82,3 +82,13 @@ export function etatDuPin(
   if (pin.failedCount > 0) return `Activé · ${pin.failedCount} essai(s) raté(s)`;
   return "Activé";
 }
+
+/** « 22 déc. 2026, 10:05 », heure de Douala. */
+export function dateDouala(iso: string): string {
+  return new Date(iso).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Douala" });
+}
+
+/** Le retrait du code PIN est-il déjà possible (24 h après la demande) ? */
+export function aideDisponible(help: { availableAt: string } | null | undefined, maintenant: Date = new Date()): boolean {
+  return Boolean(help) && new Date(help!.availableAt) <= maintenant;
+}
