@@ -31,7 +31,9 @@ import { useToast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSafeboxAdmin, useUpdateSafeboxSettings } from "@/hooks/useSafebox";
 import { cn } from "@/lib/utils";
-import type { SafeboxAdminSettings, SafeboxFamily, SafeboxSettingsPayload } from "@/types";
+import type {
+  SafeboxAdmin, SafeboxAdminSettings, SafeboxFamily, SafeboxSettingsPayload, SafeboxStorageMode,
+} from "@/types";
 
 const Mio = 1024 ** 2;
 const Gio = 1024 ** 3;
@@ -285,6 +287,196 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
   );
 }
 
+
+// ── Stockage : MEGA ou Cloudflare (21/12/2026) ──────────────────────────────
+
+const FOURNISSEURS: Array<{ cle: "mega" | "r2"; libelle: string; couleur: string }> = [
+  { cle: "mega", libelle: "MEGA S4", couleur: "#c2410c" },
+  { cle: "r2", libelle: "Cloudflare R2", couleur: "#1d4ed8" },
+];
+
+const MODES: Array<{ cle: SafeboxStorageMode; libelle: string; cloudflare: boolean }> = [
+  { cle: "mega", libelle: "Tout chez MEGA", cloudflare: false },
+  { cle: "r2", libelle: "Tout chez Cloudflare", cloudflare: true },
+  { cle: "split", libelle: "Répartir", cloudflare: true },
+];
+
+const goTexte = (v: number) => String(Math.round((v / Gio) * 100) / 100);
+
+function CarteStockage({ data, modifiable }: { data: SafeboxAdmin; modifiable: boolean }) {
+  const { addToast } = useToast();
+  const maj = useUpdateSafeboxSettings();
+  const s = data.settings;
+  const p = data.providers;
+  const r2Pret = Boolean(p?.r2.configured);
+  const initial = () => ({
+    mode: s.storageMode ?? "mega",
+    pct: String(s.storageR2Percent ?? 50),
+    capMega: goTexte(s.storageMegaCapBytes ?? 0),
+    capR2: goTexte(s.storageR2CapBytes ?? 0),
+  });
+  const [b, setB] = useState(initial);
+  const [base, setBase] = useState(s);
+  if (base !== s) {
+    setBase(s);
+    setB(initial());
+  }
+
+  const { payload, erreurs } = useMemo(() => {
+    const out: SafeboxSettingsPayload = {};
+    const errs: string[] = [];
+    const i = initial();
+    if (b.mode !== i.mode) out.storage_mode = b.mode;
+    if (b.pct.trim() !== i.pct) {
+      const v = /^\d+$/.test(b.pct.trim()) ? Number(b.pct.trim()) : NaN;
+      if (!Number.isInteger(v) || v > 100) errs.push("Part de Cloudflare : un entier de 0 à 100");
+      else out.storage_r2_percent = v;
+    }
+    for (const [cle, champ, libelle] of [
+      ["capMega", "storage_mega_cap_bytes", "Plafond MEGA"],
+      ["capR2", "storage_r2_cap_bytes", "Plafond Cloudflare"],
+    ] as const) {
+      const t = b[cle].trim();
+      if (t === i[cle]) continue;
+      const go = Number(t.replace(",", "."));
+      if (!/^\d+([.,]\d+)?$/.test(t) || !Number.isFinite(go)) errs.push(`${libelle} : un nombre de Go`);
+      else out[champ] = Math.round(go * Gio);
+    }
+    return { payload: out, erreurs: errs };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [b, s]);
+  const modifie = Object.keys(payload).length > 0;
+
+  const enregistrer = () => {
+    if (erreurs.length || !modifie) return;
+    maj.mutate(payload, {
+      onSuccess: () => addToast({
+        title: "Stockage enregistré",
+        description: "Vaut pour les prochains fichiers envoyés ; ceux déjà déposés ne bougent pas.",
+        variant: "success",
+      }),
+      onError: (e) => addToast({ title: "Enregistrement refusé", description: serverError(e), variant: "error" }),
+    });
+  };
+
+  const champ = (libelle: string, cle: "pct" | "capMega" | "capR2", suffixe: string, aide?: string) => (
+    <label className="space-y-1.5">
+      <span className="text-sm font-medium">{libelle}</span>
+      <div className="relative">
+        <Input
+          inputMode="decimal"
+          value={b[cle]}
+          disabled={!modifiable || maj.isPending}
+          onChange={(e) => setB((x) => ({ ...x, [cle]: e.target.value }))}
+          className="pr-12 tabular-nums"
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-zinc-400">{suffixe}</span>
+      </div>
+      {aide && <p className="text-xs text-zinc-500 dark:text-zinc-400">{aide}</p>}
+    </label>
+  );
+
+  return (
+    <Card className="border-0 shadow-sm bg-white dark:bg-zinc-900">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Stockage des fichiers</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {FOURNISSEURS.map((f) => {
+            const st = p?.[f.cle];
+            const cap = f.cle === "r2" ? s.storageR2CapBytes : s.storageMegaCapBytes;
+            return (
+              <div key={f.cle} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: f.couleur }} />
+                  <span className="font-medium">{f.libelle}</span>
+                  <span className="flex-1" />
+                  <span className={cn(
+                    "rounded-full px-2 py-0.5 text-xs",
+                    st?.configured
+                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                      : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+                  )}>
+                    {st?.configured ? "Configuré" : "Non configuré"}
+                  </span>
+                </div>
+                <div className="mt-3 text-2xl font-semibold tabular-nums">{octets(st?.bytes ?? 0)}</div>
+                <div className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                  {n(st?.blobs ?? 0)} fichier(s)
+                  {st?.egressBytes30d != null && ` · ${octets(st.egressBytes30d)} téléchargés sur 30 j`}
+                  {cap ? ` · plafond ${octets(cap)}` : ""}
+                </div>
+                {cap ? (
+                  <div className="mt-2 h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800">
+                    <div className="h-1.5 rounded-full" style={{ width: `${Math.min(100, ((st?.bytes ?? 0) / cap) * 100)}%`, background: f.couleur }} />
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+
+        {!r2Pret && (p?.r2.blobs ?? 0) > 0 && (
+          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+            {n(p!.r2.blobs)} fichier(s) sont chez Cloudflare mais le serveur n&apos;en a plus les clés : ils ne s&apos;ouvrent plus.
+            Remettre les clés SAFEBOX_R2_* sur le serveur.
+          </p>
+        )}
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Où vont les nouveaux fichiers</legend>
+          <div className="flex flex-wrap gap-2">
+            {MODES.map((m) => {
+              const bloque = m.cloudflare && !r2Pret;
+              return (
+                <Button
+                  key={m.cle}
+                  type="button"
+                  variant={b.mode === m.cle ? "default" : "outline"}
+                  disabled={!modifiable || maj.isPending || bloque}
+                  aria-pressed={b.mode === m.cle}
+                  title={bloque ? "Cloudflare n'est pas configuré pour le coffre" : undefined}
+                  onClick={() => setB((x) => ({ ...x, mode: m.cle }))}
+                >
+                  {m.libelle}
+                </Button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {r2Pret
+              ? "Les fichiers déjà déposés restent où ils sont. En « Répartir », chaque compte reste toujours chez le même fournisseur."
+              : "Cloudflare se débloque quand les clés d'un espace Cloudflare réservé au coffre (SAFEBOX_R2_*) sont posées sur le serveur. D'ici là, tout va chez MEGA."}
+          </p>
+        </fieldset>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          {b.mode === "split" && champ("Part des comptes chez Cloudflare", "pct", "%")}
+          {champ("Plafond chez MEGA", "capMega", "Go", "0 = sans plafond. Plein : les fichiers vont chez l'autre.")}
+          {champ("Plafond chez Cloudflare", "capR2", "Go", "0 = sans plafond.")}
+        </div>
+
+        {erreurs.length > 0 && <p className="text-sm text-red-600">{erreurs.join(" · ")}</p>}
+
+        {modifiable && (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+            {modifie && (
+              <Button variant="ghost" disabled={maj.isPending} onClick={() => setB(initial())}>
+                Annuler
+              </Button>
+            )}
+            <Button disabled={!modifie || erreurs.length > 0 || maj.isPending} onClick={enregistrer}>
+              {maj.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Enregistrer
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Page ────────────────────────────────────────────────────────────────────
 
 export default function SafeboxPage() {
@@ -481,6 +673,8 @@ export default function SafeboxPage() {
               </CardContent>
             </Card>
           )}
+
+          <CarteStockage data={data} modifiable={superAdmin} />
 
           <CarteReglages reglages={data.settings} modifiable={superAdmin} />
         </>

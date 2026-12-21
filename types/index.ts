@@ -1618,6 +1618,17 @@ export interface DocumentsSensiblesResume {
 
 export type SafeboxFamily = 'photos' | 'videos' | 'audios' | 'documents';
 
+export type SafeboxStorageMode = 'mega' | 'r2' | 'split';
+
+export interface SafeboxProviderStats {
+  /** Le serveur a les clés de ce fournisseur (pour Cloudflare : SAFEBOX_R2_*). */
+  configured: boolean;
+  bytes: number;
+  blobs: number;
+  /** Octets téléchargés depuis ce fournisseur sur 30 jours ; null sans la migration 118. */
+  egressBytes30d: number | null;
+}
+
 export interface SafeboxAdminSettings {
   baseQuotaBytes: number;
   maxFileBytes: number;
@@ -1633,6 +1644,13 @@ export interface SafeboxAdminSettings {
   egressSenderDailyBytesPlus: number;
   /** Tout ce qu'un compte télécharge par 24 h (ses fichiers compris), en fois l'espace de son coffre ; 0 = sans limite (migration 119). */
   egressPersonalQuotaFactor: number;
+  /** Où vont les nouveaux fichiers (migration 121) : tout MEGA, tout Cloudflare, ou répartis par compte. */
+  storageMode: SafeboxStorageMode;
+  /** Mode « répartir » : part des comptes chez Cloudflare (0 à 100). */
+  storageR2Percent: number;
+  /** Plafonds de ce que le coffre stocke chez chacun ; 0 = sans plafond. */
+  storageMegaCapBytes: number;
+  storageR2CapBytes: number;
   extensions: Record<SafeboxFamily, string[]>;
   lastReconcileAt: string | null;
 }
@@ -1663,6 +1681,7 @@ export interface SafeboxAdmin {
   byFamily: Record<SafeboxFamily, { files: number; bytes: number }>;
   topUsers: Array<{ alanyaID: number; name: string | null; phone: string | null; files: number; bytes: number }>;
   settings: SafeboxAdminSettings;
+  providers?: Record<'mega' | 'r2', SafeboxProviderStats>;
 }
 
 /** Corps de PUT /admin/safebox/settings — snake_case, champs facultatifs. */
@@ -1677,6 +1696,10 @@ export interface SafeboxSettingsPayload {
   egress_sender_daily_bytes?: number;
   egress_sender_daily_bytes_plus?: number;
   egress_personal_quota_factor?: number;
+  storage_mode?: SafeboxStorageMode;
+  storage_r2_percent?: number;
+  storage_mega_cap_bytes?: number;
+  storage_r2_cap_bytes?: number;
   extensions?: Record<SafeboxFamily, string[]> | null;
 }
 
