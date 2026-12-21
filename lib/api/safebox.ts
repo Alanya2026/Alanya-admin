@@ -18,3 +18,8 @@ export async function fetchUserSafebox(userId: number): Promise<UserSafebox> {
   const res = await api.get(`/admin/users/${userId}/safebox`);
   return res.data as UserSafebox;
 }
+
+/** Super-admin : retirer le code PIN d'un inscrit qui n'a plus accès à son e-mail. */
+export async function deleteUserSafeboxPin(userId: number): Promise<void> {
+  await api.delete(`/admin/users/${userId}/safebox/pin`);
+}

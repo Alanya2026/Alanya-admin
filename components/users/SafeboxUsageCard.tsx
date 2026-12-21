@@ -2,15 +2,23 @@
 
 /**
  * Encart « Coffre-fort » de la fiche d'un compte (21/12/2026) : espace offert
- * et occupé, téléchargements du jour et du mois face aux limites. Lecture
- * seule ; le code PIN viendra s'y ajouter.
+ * et occupé, téléchargements du jour et du mois face aux limites, et l'état
+ * du code PIN. Le super-admin peut retirer le PIN d'un inscrit qui n'a plus
+ * accès à son e-mail (journalisé, l'inscrit est prévenu par e-mail).
  */
 
-import { Vault } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Vault } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useUserSafebox } from "@/hooks/useSafebox";
-import { niveau, octets, pourcentage } from "@/lib/safebox-limits";
+import { useToast } from "@/components/ui/toast";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useDeleteUserSafeboxPin, useUserSafebox } from "@/hooks/useSafebox";
+import { etatDuPin, niveau, octets, pourcentage } from "@/lib/safebox-limits";
 import { cn } from "@/lib/utils";
 import type { SafeboxEgressWindow } from "@/types";
 
@@ -48,6 +56,11 @@ function Jauge({ titre, f, mois }: { titre: string; f: SafeboxEgressWindow; mois
 
 export function SafeboxUsageCard({ userId }: { userId: number }) {
   const { data, isLoading, isError } = useUserSafebox(userId);
+  const { can } = usePermissions();
+  const { addToast } = useToast();
+  const retirer = useDeleteUserSafeboxPin(userId);
+  const [confirmer, setConfirmer] = useState(false);
+  const etatPin = etatDuPin(data?.pin);
 
   return (
     <Card className="border-0 shadow-sm">
@@ -77,9 +90,52 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
             {!data.egress.month && (
               <p className="text-xs text-zinc-500">Limite du mois : le serveur n&apos;est pas encore à jour (migration 123).</p>
             )}
+            {etatPin && (
+              <div className="space-y-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="text-zinc-500">Code PIN</span>
+                  <span className="text-right font-medium">{etatPin}</span>
+                </div>
+                {data.pin?.enabled && can("safebox.settings") && (
+                  <Button variant="outline" size="sm" className="w-full" onClick={() => setConfirmer(true)}>
+                    Retirer le code PIN
+                  </Button>
+                )}
+              </div>
+            )}
           </>
         )}
       </CardContent>
+
+      <Dialog open={confirmer} onOpenChange={setConfirmer}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Retirer le code PIN du coffre ?</DialogTitle>
+            <DialogDescription>
+              À faire seulement pour un inscrit qui a oublié son code et n&apos;a plus accès à son adresse e-mail,
+              après avoir vérifié son identité. Son coffre s&apos;ouvrira de nouveau sans code. L&apos;action est
+              notée dans le journal et l&apos;inscrit est prévenu par e-mail s&apos;il en a un.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
+            <Button
+              variant="destructive"
+              disabled={retirer.isPending}
+              onClick={() => retirer.mutate(undefined, {
+                onSuccess: () => {
+                  addToast({ title: "Code PIN retiré", description: "L'inscrit a été prévenu.", variant: "success" });
+                  setConfirmer(false);
+                },
+                onError: () => addToast({ title: "Impossible de retirer le code PIN", variant: "error" }),
+              })}
+            >
+              {retirer.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Retirer le code PIN
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

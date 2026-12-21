@@ -1728,6 +1728,18 @@ export interface UserSafebox {
   trashBytes: number;
   originalBytes: number;
   egress: { day: SafeboxEgressWindow | null; month: SafeboxEgressWindow | null };
+  /** Code PIN (migration 124) ; null sans la migration, absent d'un ancien serveur. */
+  pin?: UserSafeboxPin | null;
+}
+
+export interface UserSafeboxPin {
+  enabled: boolean;
+  /** Essais ratés d'affilée. */
+  failedCount: number;
+  /** Attente en cours après trop d'essais ; null sinon. */
+  lockedUntil: string | null;
+  /** 10 essais ratés : seul le code reçu par e-mail débloque. */
+  emailOnly: boolean;
 }
 
 /** Corps de PUT /admin/safebox/settings — snake_case, champs facultatifs. */

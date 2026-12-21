@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exempleFacteur, niveau, nomDuMois, octets, pourcentage } from "./safebox-limits";
+import { etatDuPin, exempleFacteur, niveau, nomDuMois, octets, pourcentage } from "./safebox-limits";
 
 const Gio = 1024 ** 3;
 const Mio = 1024 ** 2;
@@ -50,5 +50,21 @@ describe("nomDuMois", () => {
     expect(nomDuMois("2026-12")).toBe("décembre 2026");
     expect(nomDuMois("2027-01")).toBe("janvier 2027");
     expect(nomDuMois("2026-13")).toBe("2026-13");
+  });
+});
+
+describe("etatDuPin", () => {
+  const t = new Date("2026-12-21T10:00:00Z");
+  it("ancien serveur, désactivé, activé", () => {
+    expect(etatDuPin(null, t)).toBeNull();
+    expect(etatDuPin({ enabled: false, lockedUntil: null, emailOnly: false, failedCount: 0 }, t)).toBe("Désactivé");
+    expect(etatDuPin({ enabled: true, lockedUntil: null, emailOnly: false, failedCount: 0 }, t)).toBe("Activé");
+    expect(etatDuPin({ enabled: true, lockedUntil: null, emailOnly: false, failedCount: 2 }, t)).toBe("Activé · 2 essai(s) raté(s)");
+  });
+  it("attente à l'heure de Douala, ou e-mail seulement", () => {
+    expect(etatDuPin({ enabled: true, lockedUntil: "2026-12-21T10:15:00Z", emailOnly: false, failedCount: 5 }, t))
+      .toBe("Activé · en attente jusqu'à 11:15 (trop d'essais)");
+    expect(etatDuPin({ enabled: true, lockedUntil: null, emailOnly: true, failedCount: 10 }, t))
+      .toBe("Bloqué : trop d'essais, déblocage par e-mail seulement");
   });
 });

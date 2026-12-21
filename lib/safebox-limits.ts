@@ -66,3 +66,19 @@ export function nomDuMois(period: string): string {
   if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return period;
   return `${MOIS[Number(m[2]) - 1]} ${m[1]}`;
 }
+
+/** L'état du code PIN d'un inscrit, en mots simples, pour sa fiche. */
+export function etatDuPin(
+  pin: { enabled: boolean; lockedUntil: string | null; emailOnly: boolean; failedCount: number } | null | undefined,
+  maintenant: Date = new Date(),
+): string | null {
+  if (pin == null) return null;
+  if (!pin.enabled) return "Désactivé";
+  if (pin.emailOnly) return "Bloqué : trop d'essais, déblocage par e-mail seulement";
+  if (pin.lockedUntil && new Date(pin.lockedUntil) > maintenant) {
+    const heure = new Date(pin.lockedUntil).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Douala" });
+    return `Activé · en attente jusqu'à ${heure} (trop d'essais)`;
+  }
+  if (pin.failedCount > 0) return `Activé · ${pin.failedCount} essai(s) raté(s)`;
+  return "Activé";
+}
