@@ -15,6 +15,7 @@ import { useSettings, useUpdateSettings } from "@/hooks/useSettings";
 import { useSecuritySettings, useUpdateSecuritySettings } from "@/hooks/useSecurity";
 import { usePermissions } from "@/hooks/usePermissions";
 import { E2eeSettingsCard } from "@/components/settings/e2ee-settings-card";
+import { AppVersionCard } from "@/components/settings/app-version-card";
 import { Save, Globe, Bell, Shield, Palette, Loader2, Lock, Smartphone, Clock, Mail } from "lucide-react";
 
 /**
@@ -308,6 +309,8 @@ export default function SettingsPage() {
         </Card>
 
         <E2eeSettingsCard isSuper={isSuper} />
+
+        <AppVersionCard isSuper={isSuper} />
 
         {isSuper && (
           <Card className="border-0 shadow-sm">

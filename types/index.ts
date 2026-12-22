@@ -1345,12 +1345,23 @@ export interface VerificationCount {
 export interface SecuritySettings {
   deviceBindingEnabled: boolean;
   signupEmailRequired: boolean;
+  /**
+   * Niveau minimal de l'application (`kNiveauApp` côté Flutter). En dessous,
+   * l'application affiche « Mettez à jour Alanya ». 0 : aucun blocage.
+   * Absent tant que le serveur n'a pas la migration 127.
+   */
+  appNiveauMin?: number;
+  /** Lien de l'écran de mise à jour (https) ; null : la release « apk » du dépôt. */
+  appMajUrl?: string | null;
   updatedAt: string;
 }
 
-/** Corps du PUT : seules les bascules présentes sont écrites. */
+/** Corps du PUT : seuls les réglages présents sont écrits. */
 export type SecuritySettingsPatch = Partial<
-  Pick<SecuritySettings, "deviceBindingEnabled" | "signupEmailRequired">
+  Pick<
+    SecuritySettings,
+    "deviceBindingEnabled" | "signupEmailRequired" | "appNiveauMin" | "appMajUrl"
+  >
 >;
 
 /** GET /admin/users/:id/billing — la carte « Abonnement et coche ». */
