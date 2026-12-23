@@ -60,14 +60,14 @@ export default function LoginPage() {
           <div className="mx-auto mb-1 flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-lg overflow-hidden">
             <Image
               src="/admin/logo.png"
-              alt="Alanya"
+              alt="AlanyaBox"
               width={56}
               height={56}
               className="object-contain"
               priority
             />
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight">Alanya Admin</CardTitle>
+          <CardTitle className="text-2xl font-bold tracking-tight">AlanyaBox Admin</CardTitle>
           <CardDescription className="text-sm text-muted-foreground">
             Connectez-vous pour accéder au tableau de bord
           </CardDescription>

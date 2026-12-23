@@ -20,8 +20,8 @@ const handwriting = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Alanya Admin",
-  description: "Tableau de bord d'administration Alanya",
+  title: "AlanyaBox Admin",
+  description: "Tableau de bord d'administration AlanyaBox",
 };
 
 export default function RootLayout({

@@ -286,13 +286,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex items-center gap-3 px-4 h-16 border-b dark:border-zinc-800">
           <img
             src="/admin/logo.png"
-            alt="Alanya"
+            alt="AlanyaBox"
             width={36}
             height={36}
             className="shrink-0 rounded-lg shadow-sm object-contain"
           />
           {!collapsed && (
-            <span className="text-lg font-bold tracking-tight">Alanya Admin</span>
+            <span className="text-lg font-bold tracking-tight">AlanyaBox Admin</span>
           )}
         </div>
 
