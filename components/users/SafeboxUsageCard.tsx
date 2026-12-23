@@ -19,7 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useDeleteUserSafeboxPin, useUserSafebox } from "@/hooks/useSafebox";
+import { useDeleteUserSafeboxPin, useSetUserSafeboxSpace, useUserSafebox } from "@/hooks/useSafebox";
 import { aideDisponible, dateDouala, etatDuPin, niveau, octets, pourcentage } from "@/lib/safebox-limits";
 import { cn } from "@/lib/utils";
 import type { SafeboxEgressWindow } from "@/types";
@@ -56,6 +56,51 @@ function Jauge({ titre, f, mois }: { titre: string; f: SafeboxEgressWindow; mois
   );
 }
 
+const GO = 1024 ** 3;
+
+/**
+ * L'espace du coffre d'un compte admin, choisi par le super-admin (lot 5) :
+ * au-dessus des abonnements. Vide : la règle commune.
+ */
+function EspaceAdmin({ userId, actuel }: { userId: number; actuel: number | null }) {
+  const [valeur, setValeur] = useState(actuel == null ? "" : String(Math.round(actuel / GO)));
+  const regler = useSetUserSafeboxSpace(userId);
+  const { addToast } = useToast();
+  const go = Number(valeur);
+  const valide = valeur === "" || (Number.isInteger(go) && go >= 1 && go <= 10240);
+  const enregistrer = () =>
+    regler.mutate(valeur === "" ? null : go * GO, {
+      onSuccess: () => addToast({ title: "Espace du coffre enregistré", variant: "success" }),
+      onError: () => addToast({ title: "Espace non enregistré", variant: "error" }),
+    });
+  return (
+    <div className="space-y-1.5 rounded-md border border-zinc-200 p-2.5 dark:border-zinc-800">
+      <label htmlFor={`espace-${userId}`} className="block text-sm font-medium">Espace du coffre (compte admin)</label>
+      <div className="flex items-center gap-2">
+        <input
+          id={`espace-${userId}`}
+          type="number"
+          min={1}
+          max={10240}
+          inputMode="numeric"
+          placeholder="Règle commune"
+          value={valeur}
+          onChange={(e) => setValeur(e.target.value)}
+          className="h-9 w-28 rounded-md border bg-background px-2 text-sm"
+        />
+        <span className="text-sm text-zinc-500">Go</span>
+        <Button size="sm" variant="outline" disabled={!valide || regler.isPending} onClick={enregistrer}>
+          {regler.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+          Enregistrer
+        </Button>
+      </div>
+      <p className="text-xs text-zinc-500">
+        Passe avant les abonnements ; fichiers jusqu&apos;à 10 Go. Laisser vide : l&apos;offre la plus généreuse en vente.
+      </p>
+    </div>
+  );
+}
+
 export function SafeboxUsageCard({ userId }: { userId: number }) {
   const { data, isLoading, isError } = useUserSafebox(userId);
   const { can } = usePermissions();
@@ -79,7 +124,9 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
         ) : (
           <>
             <div className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="text-zinc-500">Espace {data.plus ? "(Alanya Plus)" : "offert"}</span>
+              <span className="text-zinc-500">
+                Espace {data.overrideBytes != null ? "(choisi par un super-admin)" : data.plus ? "(offre payante)" : "offert"}
+              </span>
               <span className="font-medium tabular-nums">
                 {data.vault ? `${octets(data.usedBytes)} sur ${octets(data.quotaBytes)}` : `${octets(data.quotaBytes)} · coffre jamais ouvert`}
               </span>
@@ -87,6 +134,12 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
             {data.vault && data.trashBytes > 0 && (
               <p className="text-xs text-zinc-500">dont {octets(data.trashBytes)} dans la corbeille</p>
             )}
+            {data.surplusPurgeAt && (
+              <p className="rounded-md bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300">
+                Le coffre dépasse son espace : les fichiers en trop seront supprimés le {dateDouala(data.surplusPurgeAt)}.
+              </p>
+            )}
+            {data.staff && can("safebox.settings") && <EspaceAdmin userId={userId} actuel={data.overrideBytes ?? null} />}
             {data.egress.month && <Jauge titre="Téléchargements du mois" f={data.egress.month} mois />}
             {data.egress.day && <Jauge titre="Téléchargements du jour" f={data.egress.day} mois={false} />}
             {!data.egress.month && (

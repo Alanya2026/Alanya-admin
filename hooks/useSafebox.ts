@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { deleteUserSafeboxPin, fetchSafeboxAdmin, fetchUserSafebox, updateSafeboxSettings } from "@/lib/api/safebox";
+import { deleteUserSafeboxPin, setUserSafeboxSpace, fetchSafeboxAdmin, fetchUserSafebox, updateSafeboxSettings } from "@/lib/api/safebox";
 import type { SafeboxSettingsPayload } from "@/types";
 
 const KEY = ["admin-safebox"];
@@ -22,6 +22,14 @@ export function useUserSafebox(userId: number, enabled = true) {
     queryKey: ["admin-user-safebox", userId],
     queryFn: () => fetchUserSafebox(userId),
     enabled: enabled && userId > 0,
+  });
+}
+
+export function useSetUserSafeboxSpace(userId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bytes: number | null) => setUserSafeboxSpace(userId, bytes),
+    onSuccess: (data) => qc.setQueryData(["admin-user-safebox", userId], data),
   });
 }
 

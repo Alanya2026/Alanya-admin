@@ -1743,6 +1743,12 @@ export interface UserSafebox {
   egress: { day: SafeboxEgressWindow | null; month: SafeboxEgressWindow | null };
   /** Code PIN : null tant que l'inscrit n'a pas demandé d'aide (décision du 21/12/2026). */
   pin?: UserSafeboxPin | null;
+  /** Compte qui ouvre l'administration : peut recevoir un espace choisi (lot 5). */
+  staff?: boolean;
+  /** Espace donné par le super-admin ; null : la règle commune. */
+  overrideBytes?: number | null;
+  /** Le coffre dépasse son espace : le surplus part à cette date (60 jours). */
+  surplusPurgeAt?: string | null;
 }
 
 export interface UserSafeboxPin {
