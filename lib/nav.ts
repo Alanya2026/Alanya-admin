@@ -38,8 +38,14 @@ export type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  permission: string;
+  /** Une permission, ou plusieurs dont une seule suffit. */
+  permission: string | readonly string[];
 };
+
+/** L'entrée est-elle permise ? Une liste se lit « l'une ou l'autre ». */
+export function navItemAllowed(item: Pick<NavItem, "permission">, can: (permission: string) => boolean): boolean {
+  return typeof item.permission === "string" ? can(item.permission) : item.permission.some(can);
+}
 
 export type NavGroup = {
   id: string;
@@ -80,11 +86,13 @@ export const USERS_NAV: NavItem = {
 };
 
 // Le compteur de la file ouverte se pose à côté de cette entrée (badge).
+// `safebox.reports` seul (gestionnaire du coffre-fort) : la page n'y montre que
+// les signalements de fichiers du coffre.
 export const REPORTS_NAV: NavItem = {
   href: "/reports",
   label: "Signalements",
   icon: Flag,
-  permission: "reports.read",
+  permission: ["reports.read", "safebox.reports"],
 };
 
 /** Les trois destinations du quotidien, épinglées par défaut. */
@@ -193,7 +201,7 @@ export function visibleGroups(
   can: (permission: string) => boolean,
 ): NavGroup[] {
   return groups
-    .map((group) => ({ ...group, items: group.items.filter((item) => can(item.permission)) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => navItemAllowed(item, can)) }))
     .filter((group) => group.items.length > 0);
 }
 
@@ -276,7 +284,7 @@ export function buildSidebar({
   pinnedHrefs: string[];
   can: (permission: string) => boolean;
 }): { pinned: NavItem[]; groups: NavGroup[]; secondary: NavItem[] } {
-  const pinned = resolvePinned(pinnedHrefs).filter((item) => can(item.permission));
+  const pinned = resolvePinned(pinnedHrefs).filter((item) => navItemAllowed(item, can));
   const pinnedSet = new Set(pinned.map((item) => item.href));
 
   const groups = visibleGroups(NAV_GROUPS, can)
@@ -287,8 +295,18 @@ export function buildSidebar({
     .filter((group) => group.items.length > 0);
 
   const secondary = SECONDARY_NAV.filter(
-    (item) => can(item.permission) && !pinnedSet.has(item.href),
+    (item) => navItemAllowed(item, can) && !pinnedSet.has(item.href),
   );
 
   return { pinned, groups, secondary };
+}
+
+/**
+ * La première page permise, pour l'arrivée après connexion : un gestionnaire
+ * (coffre-fort, diffusions) n'a pas le tableau de bord. Les raccourcis par
+ * défaut d'abord, puis le menu dans l'ordre ; à défaut, le profil.
+ */
+export function firstAllowedHref(can: (permission: string) => boolean): string {
+  const item = [...DEFAULT_PINNED_NAV, ...ALL_NAV_ITEMS].find((i) => navItemAllowed(i, can));
+  return item?.href ?? "/profile";
 }

@@ -467,6 +467,8 @@ export default function NewUserPage() {
                   onChange={(e) => setTypeCompte(Number(e.target.value))}
                 >
                   <option value={0}>Utilisateur</option>
+                  <option value={3}>Gestionnaire du coffre-fort</option>
+                  <option value={4}>Gestionnaire des diffusions</option>
                   <option value={1}>Admin</option>
                   <option value={2}>Super-admin</option>
                 </select>

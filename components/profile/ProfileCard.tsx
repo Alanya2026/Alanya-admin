@@ -14,6 +14,8 @@ const roleLabels: Record<number, { label: string; color: string; icon: React.Ele
   0: { label: "Utilisateur", color: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400", icon: Shield },
   1: { label: "Admin", color: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300", icon: ShieldCheck },
   2: { label: "Super-Admin", color: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300", icon: ShieldCheck },
+  3: { label: "Gestionnaire du coffre-fort", color: "bg-teal-100 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300", icon: ShieldCheck },
+  4: { label: "Gestionnaire des diffusions", color: "bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300", icon: ShieldCheck },
 };
 
 interface ProfileCardProps {

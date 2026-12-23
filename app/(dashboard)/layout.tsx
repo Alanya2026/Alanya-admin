@@ -157,7 +157,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [dropHref, setDropHref] = useState<string | null>(null);
   const [pinAnnouncement, setPinAnnouncement] = useState("");
 
-  const { data: openReports } = useOpenReports(4, can("reports.read"));
+  // Le gestionnaire du coffre-fort compte seulement les signalements du coffre.
+  const reportsScope = can("reports.read") ? "all" : "safebox";
+  const { data: openReports } = useOpenReports(4, can("reports.read") || can("safebox.reports"), reportsScope);
 
   // Tant que le profil charge, `can` répond faux et la barre reste vide : une
   // entrée qui apparaît une seconde trop tard vaut mieux qu'une qui s'affiche

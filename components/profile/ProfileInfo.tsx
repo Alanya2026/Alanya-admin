@@ -8,6 +8,8 @@ const roleLabels: Record<number, string> = {
   0: "Utilisateur",
   1: "Admin",
   2: "Super-Admin",
+  3: "Gestionnaire du coffre-fort",
+  4: "Gestionnaire des diffusions",
 };
 
 interface ProfileInfoProps {

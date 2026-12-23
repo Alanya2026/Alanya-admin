@@ -259,6 +259,18 @@ export const PERMISSIONS: PermissionEntry[] = [
     group: "systeme",
   },
   {
+    code: "safebox.pin",
+    label: "Retirer le code PIN du coffre-fort d'un inscrit",
+    note: "Seulement à sa demande, faite depuis l'application il y a au moins 24 heures.",
+    group: "systeme",
+  },
+  {
+    code: "safebox.reports",
+    label: "Traiter les signalements de fichiers du coffre-fort",
+    note: "Voir le fichier signalé, retirer ses partages, classer le signalement.",
+    group: "moderation",
+  },
+  {
     code: "safebox.delete",
     label: "Supprimer un fichier du coffre-fort",
     note: "Suppression définitive, sans copie de secours.",

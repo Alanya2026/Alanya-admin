@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchReportActions, fetchReports, postReportAction, type ReportsParams } from '@/lib/mock-data';
-import { deleteReportSafebox, fetchReportSafebox, revokeReportSafebox } from '@/lib/api/reports';
+import { deleteReportSafebox, fetchReportSafebox, revokeReportSafebox, type ReportsScope } from '@/lib/api/reports';
 
 /**
  * File de modération.
@@ -11,10 +11,10 @@ import { deleteReportSafebox, fetchReportSafebox, revokeReportSafebox } from '@/
  * `keepPreviousData` parce que la recherche part à chaque frappe : sans lui, la
  * file clignoterait entre le squelette et les résultats à chaque caractère.
  */
-export function useReports(params: ReportsParams = {}) {
+export function useReports(params: ReportsParams = {}, scope: ReportsScope = 'all') {
   return useQuery({
-    queryKey: ['admin-reports', params],
-    queryFn: () => fetchReports(params),
+    queryKey: ['admin-reports', params, scope],
+    queryFn: () => fetchReports(params, scope),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });
@@ -27,10 +27,10 @@ export function useReports(params: ReportsParams = {}) {
  * dédié invalide le widget, et l'inverse. Le serveur renvoie aussi `open`,
  * le décompte total — plus fiable que `items.length`, plafonné au `limit`.
  */
-export function useOpenReports(limit = 4, enabled = true) {
+export function useOpenReports(limit = 4, enabled = true, scope: ReportsScope = 'all') {
   return useQuery({
-    queryKey: ['admin-reports', { state: 'open', page: 1, limit }],
-    queryFn: () => fetchReports({ state: 'open', page: 1, limit }),
+    queryKey: ['admin-reports', { state: 'open', page: 1, limit }, scope],
+    queryFn: () => fetchReports({ state: 'open', page: 1, limit }, scope),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
     // Le badge du menu ne doit pas interroger la file pour un compte qui n'a
@@ -39,19 +39,19 @@ export function useOpenReports(limit = 4, enabled = true) {
   });
 }
 
-export function useReportActions(id: number | null) {
+export function useReportActions(id: number | null, scope: ReportsScope = 'all') {
   return useQuery({
-    queryKey: ['admin-report-actions', id],
-    queryFn: () => fetchReportActions(id as number),
+    queryKey: ['admin-report-actions', id, scope],
+    queryFn: () => fetchReportActions(id as number, scope),
     enabled: id != null,
   });
 }
 
-export function useHandleReport() {
+export function useHandleReport(scope: ReportsScope = 'all') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, action, note }: { id: number; action: string; note?: string }) =>
-      postReportAction(id, action, note),
+      postReportAction(id, action, note, scope),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['admin-reports'] });
       qc.invalidateQueries({ queryKey: ['admin-report-actions', id] });

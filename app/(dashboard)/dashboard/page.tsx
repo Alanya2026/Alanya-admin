@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { AreaChart } from "@/components/dashboard/AreaChart";
@@ -15,6 +15,8 @@ import { useAnalytics } from "@/hooks/useAnalytics";
 import { DashboardBanner } from "@/components/dashboard/DashboardBanner";
 import { ReportsOverview } from "@/components/dashboard/ReportsOverview";
 import { getAdminUser } from "@/lib/auth";
+import { usePermissions } from "@/hooks/usePermissions";
+import { firstAllowedHref } from "@/lib/nav";
 import { Button } from "@/components/ui/button";
 import {
   Users,
@@ -37,6 +39,14 @@ function subDays(d: Date, n: number) {
 
 export default function DashboardPage() {
   const router = useRouter();
+  const { can, isLoading: profileLoading, permissions } = usePermissions();
+  // Les gestionnaires (coffre-fort, diffusions, 22/12/2026) n'ont pas le
+  // tableau de bord : ils arrivent sur leur première page permise.
+  useEffect(() => {
+    if (!profileLoading && permissions.length > 0 && !can("stats.read")) {
+      router.replace(firstAllowedHref(can));
+    }
+  }, [profileLoading, permissions, can, router]);
   const [period, setPeriod] = useState("7");
   const to = new Date().toISOString().split("T")[0];
   const from = useMemo(() => subDays(new Date(), parseInt(period)), [period]);

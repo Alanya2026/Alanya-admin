@@ -103,7 +103,7 @@ export function SafeboxUsageCard({ userId }: { userId: number }) {
                   <span className="text-zinc-500">Code PIN</span>
                   <span className="text-right font-medium">{etatPin}</span>
                 </div>
-                {data.pin.enabled && can("safebox.settings") && (
+                {data.pin.enabled && can("safebox.pin") && (
                   aideDisponible(data.pin.help) ? (
                     <Button variant="outline" size="sm" className="w-full" onClick={() => setConfirmer(true)}>
                       Retirer le code PIN

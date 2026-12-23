@@ -32,7 +32,6 @@ import {
   Ban,
   CheckCircle2,
   Shield,
-  ShieldOff,
   Trash2,
   Eye,
   MoreHorizontal,
@@ -45,9 +44,16 @@ import { ExportDialog } from "@/components/export/ExportDialog";
 import type { AdminExportParams } from "@/lib/admin-export";
 import type { UsersApiParams } from "@/lib/api-params";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { RoleDialog } from "@/components/users/RoleDialog";
 import { ROLE_LABELS as roleLabels, ACCOUNT_TYPE_LABELS as accountTypeLabels } from "@/lib/account-labels";
 
-const roleColors: Record<number, string> = { 0: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300", 1: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300", 2: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300" };
+const roleColors: Record<number, string> = {
+  0: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+  1: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300",
+  2: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  3: "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300",
+  4: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+};
 const accountTypeColors: Record<number, string> = {
   0: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
   1: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
@@ -66,6 +72,8 @@ const roleOptions = [
   { value: "0", label: "User" },
   { value: "1", label: "Admin" },
   { value: "2", label: "Super Admin" },
+  { value: "3", label: "Gestionnaire du coffre-fort" },
+  { value: "4", label: "Gestionnaire des diffusions" },
 ];
 
 export default function UsersPage() {
@@ -127,7 +135,7 @@ export default function UsersPage() {
 
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [confirmBan, setConfirmBan] = useState<{ id: number; reason: string } | null>(null);
-  const [confirmRole, setConfirmRole] = useState<{ id: number; role: number } | null>(null);
+  const [confirmRole, setConfirmRole] = useState<{ id: number; name: string; role: number } | null>(null);
   const [confirmBulkBan, setConfirmBulkBan] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -483,7 +491,7 @@ export default function UsersPage() {
                     {user.createdAt ? new Date(user.createdAt).toLocaleDateString("fr") : "-"}
                   </td>
                   <td className="px-3 py-3 text-right">
-                    <ActionsMenu can={can} user={user} onView={() => router.push(`/users/${user.alanyaID}`)} onBan={() => setConfirmBan({ id: user.alanyaID, reason: "" })} onUnban={() => { unbanMutation.mutate(user.alanyaID); addToast({ title: "Utilisateur débanni", variant: "success" }); }} onRoleUp={() => setConfirmRole({ id: user.alanyaID, role: Math.min(user.typeCompte + 1, 2) })} onRoleDown={() => setConfirmRole({ id: user.alanyaID, role: Math.max(user.typeCompte - 1, 0) })} onDelete={() => setConfirmDelete(user.alanyaID)} />
+                    <ActionsMenu can={can} user={user} onView={() => router.push(`/users/${user.alanyaID}`)} onBan={() => setConfirmBan({ id: user.alanyaID, reason: "" })} onUnban={() => { unbanMutation.mutate(user.alanyaID); addToast({ title: "Utilisateur débanni", variant: "success" }); }} onRole={() => setConfirmRole({ id: user.alanyaID, name: user.nom ?? "", role: user.typeCompte ?? 0 })} onDelete={() => setConfirmDelete(user.alanyaID)} />
                   </td>
                 </tr>
               );
@@ -549,21 +557,16 @@ export default function UsersPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!confirmRole} onOpenChange={() => setConfirmRole(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Changer le rôle</DialogTitle>
-            <DialogDescription>Passer au rôle : <strong>{confirmRole ? roleLabels[confirmRole.role] : ""}</strong></DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
-            <Button onClick={() => { if (confirmRole) { roleMutation.mutate({ id: confirmRole.id, typeCompte: confirmRole.role }); setConfirmRole(null); addToast({ title: "Rôle mis à jour", variant: "success" }); } }}>
-              {roleMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
-              Confirmer
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RoleDialog
+        target={confirmRole}
+        pending={roleMutation.isPending}
+        onClose={() => setConfirmRole(null)}
+        onConfirm={(id, role) => {
+          roleMutation.mutate({ id, typeCompte: role }, {
+            onSuccess: () => { addToast({ title: "Rôle mis à jour", variant: "success" }); setConfirmRole(null); },
+          });
+        }}
+      />
 
       <Dialog open={!!confirmDelete} onOpenChange={() => setConfirmDelete(null)}>
         <DialogContent>
@@ -609,14 +612,13 @@ function timeAgo(dateStr: string): string {
   return `il y a ${Math.floor(hrs / 24)}j`;
 }
 
-function ActionsMenu({ user, can, onView, onBan, onUnban, onRoleUp, onRoleDown, onDelete }: {
+function ActionsMenu({ user, can, onView, onBan, onUnban, onRole, onDelete }: {
   user: { alanyaID: number; typeCompte: number; exclus: boolean };
   can: (permission: string) => boolean;
   onView: () => void;
   onBan: () => void;
   onUnban: () => void;
-  onRoleUp: () => void;
-  onRoleDown: () => void;
+  onRole: () => void;
   onDelete: () => void;
 }) {
   return (
@@ -639,14 +641,9 @@ function ActionsMenu({ user, can, onView, onBan, onUnban, onRoleUp, onRoleDown, 
                 <Ban className="h-4 w-4" /> Bannir
               </MenuItem>
             )}
-        {can("users.role") && user.typeCompte < 2 && (
-          <MenuItem onClick={onRoleUp}>
-            <Shield className="h-4 w-4" /> Promouvoir
-          </MenuItem>
-        )}
-        {can("users.role") && user.typeCompte > 0 && (
-          <MenuItem onClick={onRoleDown}>
-            <ShieldOff className="h-4 w-4" /> Rétrograder
+        {can("users.role") && (
+          <MenuItem onClick={onRole}>
+            <Shield className="h-4 w-4" /> Changer le rôle
           </MenuItem>
         )}
         {can("users.delete") && (

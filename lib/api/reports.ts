@@ -59,6 +59,15 @@ function toReport(row: Wire<import('@/types').Report>): import('@/types').Report
   };
 }
 
+/**
+ * `all` : toute la file (reports.read). `safebox` : seulement les fichiers du
+ * coffre (safebox.reports, gestionnaire du coffre-fort, 22/12/2026), servis
+ * par /admin/safebox/reports.
+ */
+export type ReportsScope = 'all' | 'safebox';
+
+const base = (scope: ReportsScope) => (scope === 'safebox' ? '/admin/safebox/reports' : '/admin/reports');
+
 export interface ReportsParams {
   state?: string;
   search?: string;
@@ -68,8 +77,9 @@ export interface ReportsParams {
 
 export async function fetchReports(
   params: ReportsParams = {},
+  scope: ReportsScope = 'all',
 ): Promise<import('@/types').ReportsResponse> {
-  const res = await api.get('/admin/reports', {
+  const res = await api.get(base(scope), {
     params: {
       state: params.state || undefined,
       search: params.search?.trim() || undefined,
@@ -102,8 +112,11 @@ export async function fetchReports(
   };
 }
 
-export async function fetchReportActions(id: number): Promise<import('@/types').ReportAction[]> {
-  const res = await api.get(`/admin/reports/${id}/actions`);
+export async function fetchReportActions(
+  id: number,
+  scope: ReportsScope = 'all',
+): Promise<import('@/types').ReportAction[]> {
+  const res = await api.get(`${base(scope)}/${id}/actions`);
   return (Array.isArray(res.data) ? res.data : []).map((row: Wire<import('@/types').ReportAction>) => ({
     id: Number(row.id),
     action: String(row.action ?? ''),
@@ -114,8 +127,13 @@ export async function fetchReportActions(id: number): Promise<import('@/types').
   }));
 }
 
-export async function postReportAction(id: number, action: string, note?: string): Promise<void> {
-  await api.post(`/admin/reports/${id}/actions`, { action, note });
+export async function postReportAction(
+  id: number,
+  action: string,
+  note?: string,
+  scope: ReportsScope = 'all',
+): Promise<void> {
+  await api.post(`${base(scope)}/${id}/actions`, { action, note });
 }
 
 /** Le fichier du coffre d'un signalement (message de type 11) : état, étendue, aperçu. */

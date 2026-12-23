@@ -22,7 +22,7 @@ const mockAdminProfile: AdminProfile = {
     "official.create", "official.read", "phones.read", "phones.release",
     "phones.reserve", "profile.password", "profile.read", "profile.update",
     "purges.read", "purges.run", "purges.settings", "safebox.delete",
-    "safebox.read", "safebox.settings", "settings.read",
+    "safebox.pin", "safebox.read", "safebox.reports", "safebox.settings", "settings.read",
     "settings.write", "stats.read", "trips.purge", "trips.read", "users.ban",
     "users.create", "users.delete", "users.export", "users.phone", "users.read",
     "users.role", "users.socle", "users.unban", "villes.read",

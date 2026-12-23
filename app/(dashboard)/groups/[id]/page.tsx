@@ -12,7 +12,13 @@ import { useToast } from "@/components/ui/toast";
 import { ArrowLeft, Users, MessageSquare, Calendar, Trash2, Shield, Phone } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
 
-const roleLabels: Record<number, string> = { 0: "Utilisateur", 1: "Admin", 2: "Super Admin" };
+const roleLabels: Record<number, string> = {
+  0: "Utilisateur",
+  1: "Admin",
+  2: "Super Admin",
+  3: "Gestionnaire du coffre-fort",
+  4: "Gestionnaire des diffusions",
+};
 
 export default function GroupDetailPage() {
   const params = useParams();

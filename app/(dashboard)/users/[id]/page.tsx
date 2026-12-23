@@ -25,8 +25,9 @@ import {
 } from "@/components/skeletons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/components/ui/toast";
-import { ArrowLeft, MessageSquare, Phone, Users, Smile, Calendar, Globe, Smartphone, Monitor, Clock, Shield, Mail, Ban as BanIcon, CheckCircle2, Shield as ShieldUp, ShieldOff, Trash2, Loader2, X, ZoomIn } from "lucide-react";
+import { ArrowLeft, MessageSquare, Phone, Users, Smile, Calendar, Globe, Smartphone, Monitor, Clock, Shield, Mail, Ban as BanIcon, CheckCircle2, Shield as ShieldUp, Trash2, Loader2, X, ZoomIn } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { RoleDialog } from "@/components/users/RoleDialog";
 import {
   ROLE_LABELS as roleLabels,
   ACCOUNT_TYPE_LABELS as accountTypeLabels,
@@ -41,7 +42,7 @@ export default function UserDetailPage() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [confirmBan, setConfirmBan] = useState<{ id: number; reason: string } | null>(null);
-  const [confirmRole, setConfirmRole] = useState<{ id: number; role: number } | null>(null);
+  const [confirmRole, setConfirmRole] = useState<{ id: number; name: string; role: number } | null>(null);
   const [showPhoneChange, setShowPhoneChange] = useState(false);
   const [newPhone, setNewPhone] = useState("");
 
@@ -235,24 +236,14 @@ export default function UserDetailPage() {
                   Changer le numéro
                 </Button>
               )}
-              {can("users.role") && user.typeCompte < 2 && (
+              {can("users.role") && (
                 <Button
                   variant="outline"
                   className="w-full justify-start"
-                  onClick={() => setConfirmRole({ id: user.alanyaID, role: Math.min(user.typeCompte + 1, 2) })}
+                  onClick={() => setConfirmRole({ id: user.alanyaID, name: user.nom ?? "", role: user.typeCompte ?? 0 })}
                 >
                   <ShieldUp className="h-4 w-4 mr-2" />
-                  Promouvoir
-                </Button>
-              )}
-              {can("users.role") && user.typeCompte > 0 && (
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => setConfirmRole({ id: user.alanyaID, role: Math.max(user.typeCompte - 1, 0) })}
-                >
-                  <ShieldOff className="h-4 w-4 mr-2" />
-                  Rétrograder
+                  Changer le rôle
                 </Button>
               )}
               {can("users.delete") && (
@@ -511,27 +502,16 @@ export default function UserDetailPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!confirmRole} onOpenChange={() => setConfirmRole(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Changer le rôle</DialogTitle>
-            <DialogDescription>Passer au rôle : <strong>{confirmRole ? roleLabels[confirmRole.role] : ""}</strong></DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild><Button variant="outline">Annuler</Button></DialogClose>
-            <Button onClick={() => {
-              if (confirmRole) {
-                roleMutation.mutate({ id: confirmRole.id, typeCompte: confirmRole.role }, {
-                  onSuccess: () => { addToast({ title: "Rôle mis à jour", variant: "success" }); setConfirmRole(null); refreshDetail(); },
-                });
-              }
-            }}>
-              {roleMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
-              Confirmer
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RoleDialog
+        target={confirmRole}
+        pending={roleMutation.isPending}
+        onClose={() => setConfirmRole(null)}
+        onConfirm={(id, role) => {
+          roleMutation.mutate({ id, typeCompte: role }, {
+            onSuccess: () => { addToast({ title: "Rôle mis à jour", variant: "success" }); setConfirmRole(null); refreshDetail(); },
+          });
+        }}
+      />
 
       <Dialog open={!!confirmDelete} onOpenChange={() => setConfirmDelete(null)}>
         <DialogContent>

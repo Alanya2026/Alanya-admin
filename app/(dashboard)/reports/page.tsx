@@ -94,15 +94,21 @@ export default function ReportsPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // Le gestionnaire du coffre-fort (safebox.reports sans reports.read) ne voit
+  // que les signalements de fichiers du coffre (22/12/2026).
+  const scope = can("reports.read") ? "all" : "safebox";
   const { data, isLoading, isFetching, isError, refetch } = useReports({
     state: state || undefined,
     search: debouncedSearch,
     page,
     limit: PAGE_SIZE,
-  });
-  const handle = useHandleReport();
+  }, scope);
+  const handle = useHandleReport(scope);
 
-  const canHandle = can("reports.handle");
+  // Classer un signalement : reports.handle, ou, dans la file du coffre,
+  // safebox.reports. Retirer les partages du fichier : safebox.reports.
+  const canHandle = scope === "all" ? can("reports.handle") : can("safebox.reports");
+  const canRevokeSafebox = can("safebox.reports");
   const canDeleteSafebox = can("safebox.delete");
 
   /**
@@ -161,7 +167,7 @@ export default function ReportsPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Flag className="h-7 w-7 text-indigo-600" />
-            Signalements
+            {scope === "safebox" ? "Signalements du coffre-fort" : "Signalements"}
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             Les plus anciens d&apos;abord — une file se vide par le bas
@@ -332,7 +338,7 @@ export default function ReportsPage() {
                           gestes de modération qui vont avec. */}
                       {r.msgType === 11 ? (
                         <div className="mt-2">
-                          <SafeboxReportBlock report={r} canHandle={canHandle} canDelete={canDeleteSafebox} />
+                          <SafeboxReportBlock report={r} canHandle={canRevokeSafebox} canDelete={canDeleteSafebox} />
                         </div>
                       ) : (
                         <>
@@ -440,7 +446,7 @@ export default function ReportsPage() {
                   </>
                 )}
 
-                <ActionHistory reportId={r.id} count={r.actions} />
+                <ActionHistory reportId={r.id} count={r.actions} scope={scope} />
               </div>
             </CardContent>
           </Card>
@@ -508,9 +514,9 @@ export default function ReportsPage() {
 }
 
 /** Historique des décisions, replié tant qu'on ne le demande pas. */
-function ActionHistory({ reportId, count }: { reportId: number; count: number }) {
+function ActionHistory({ reportId, count, scope }: { reportId: number; count: number; scope: "all" | "safebox" }) {
   const [open, setOpen] = useState(false);
-  const { data } = useReportActions(open ? reportId : null);
+  const { data } = useReportActions(open ? reportId : null, scope);
 
   if (count === 0) return null;
 
