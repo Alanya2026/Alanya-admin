@@ -51,9 +51,11 @@ export default function DashboardPage() {
   const to = new Date().toISOString().split("T")[0];
   const from = useMemo(() => subDays(new Date(), parseInt(period)), [period]);
 
-  const { data: stats, isLoading, isFetching, isError, refetch } = useStats(from, to);
-  const { data: activity, isLoading: activityLoading } = useActivityFeed();
-  const { data: analytics } = useAnalytics(from, to);
+  // Rien n'est demandé avant de savoir si le compte voit les chiffres.
+  const voit = !profileLoading && can("stats.read");
+  const { data: stats, isLoading, isFetching, isError, refetch } = useStats(from, to, voit);
+  const { data: activity, isLoading: activityLoading } = useActivityFeed(voit);
+  const { data: analytics } = useAnalytics(from, to, voit);
 
   const trend = (current?: number, previous?: number) => {
     if (current == null || !previous) return undefined;
