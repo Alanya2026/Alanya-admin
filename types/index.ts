@@ -1261,6 +1261,8 @@ export interface BillingCodesPayload {
   label?: string;
   validity_days?: number;
   amount_paid?: number;
+  /** L'offre des codes (24/12/2026) ; absent : celle mise en avant. */
+  plan_id?: number;
 }
 
 /** Réponse de la génération : les codes en clair, une seule fois. */
@@ -1657,6 +1659,8 @@ export interface SafeboxAdminSettings {
   egressPersonalQuotaFactor: number;
   /** Téléchargements d'un compte par mois calendaire, en fois l'espace offert ; 0 = sans limite (migration 123). Absent d'un ancien serveur. */
   egressMonthlyFactor?: number;
+  /** Migration 132 : sa propre musique offerte par mois, en octets. */
+  egressMusicFreeBytes?: number;
   /** Téléchargements permis par personne et par jour pour un même partage ; 0 = sans limite. Absent d'un ancien serveur. */
   shareDownloadsPerDay?: number;
   /** Où vont les nouveaux fichiers (migration 121) : tout MEGA, tout Cloudflare, ou répartis par compte. */
@@ -1792,6 +1796,7 @@ export interface SafeboxSettingsPayload {
   egress_sender_daily_bytes_plus?: number;
   egress_personal_quota_factor?: number;
   egress_monthly_factor?: number;
+  egress_music_free_bytes?: number;
   share_downloads_per_day?: number;
   storage_mode?: SafeboxStorageMode;
   storage_r2_percent?: number;

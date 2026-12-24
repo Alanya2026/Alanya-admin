@@ -50,7 +50,7 @@ export async function fetchUserBilling(userId: number): Promise<UserBillingRespo
 /** Une période offerte (1 à 24 mois), jamais un faux paiement. Motif journalisé. */
 export async function giftSubscription(
   userId: number,
-  payload: { months: number; reason: string; grantsBadge?: boolean },
+  payload: { months: number; reason: string; grantsBadge?: boolean; planId?: number },
 ): Promise<UserBillingResponse> {
   const res = await api.post(`/admin/users/${userId}/billing/gift`, payload);
   return res.data as UserBillingResponse;

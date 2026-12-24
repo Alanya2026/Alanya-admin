@@ -39,6 +39,16 @@ export function channelLabel(channel: string | null | undefined): string {
   return channel || "—";
 }
 
+/**
+ * Les offres qu'un code ou un abonnement offert peut donner (24/12/2026) :
+ * les actives, celle mise en avant en premier, puis dans l'ordre du catalogue.
+ */
+export function activePlansFirstFeatured(plans: BillingPlan[] | undefined): BillingPlan[] {
+  return (plans ?? [])
+    .filter((p) => Number(p.isActive) === 1)
+    .sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured) || a.sortOrder - b.sortOrder || a.id - b.id);
+}
+
 /** Nom français du plan saisi en administration, sinon son code. */
 export function planLabel(code: string | null | undefined, plans?: BillingPlan[]): string {
   if (!code) return "—";

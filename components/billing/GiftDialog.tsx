@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { useGiftSubscription } from "@/hooks/useBilling";
+import { PlanSelect } from "@/components/billing/PlanSelect";
 import { addMonths, fmtDay, nextPeriodStart } from "@/lib/billing-labels";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,7 @@ export function GiftDialog({
   const [months, setMonths] = useState(1);
   const [reason, setReason] = useState("");
   const [grantsBadge, setGrantsBadge] = useState(true);
+  const [planId, setPlanId] = useState<number | null>(null);
   const [missingReason, setMissingReason] = useState(false);
 
   const start = nextPeriodStart(new Date(), currentEnd, graceUntil, trialEnd);
@@ -55,6 +57,7 @@ export function GiftDialog({
       setMonths(1);
       setReason("");
       setGrantsBadge(true);
+      setPlanId(null);
       setMissingReason(false);
     }
     onOpenChange(next);
@@ -67,7 +70,7 @@ export function GiftDialog({
       return;
     }
     gift.mutate(
-      { userId, months, reason: motif, grantsBadge },
+      { userId, months, reason: motif, grantsBadge, ...(planId != null ? { planId } : {}) },
       {
         onSuccess: () => {
           addToast({
@@ -87,13 +90,17 @@ export function GiftDialog({
     <ConfirmDialog
       open={open}
       onOpenChange={close}
-      title="Offrir Alanya Plus"
+      title="Offrir un abonnement"
       description={`${userName} reçoit une période offerte. Aucun paiement n'est créé : la période apparaît comme « offerte » dans son historique.`}
       confirmLabel={`Offrir ${months} mois`}
       pending={gift.isPending}
       onConfirm={submit}
     >
       <div className="space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="gift-plan" className="text-xs font-medium text-zinc-500">Offre</label>
+          <PlanSelect id="gift-plan" value={planId} onChange={setPlanId} disabled={gift.isPending} />
+        </div>
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium text-zinc-500">Durée</legend>
           <div className="flex flex-wrap gap-1.5">

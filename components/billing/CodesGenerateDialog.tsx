@@ -9,6 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useGenerateBillingCodes } from "@/hooks/useBilling";
+import { PlanSelect } from "@/components/billing/PlanSelect";
 import {
   DEFAULT_VALIDITY_DAYS, MAX_BATCH, batchError, codesToCsv, csvFileName, parseWhole,
 } from "@/lib/billing-codes";
@@ -40,6 +41,7 @@ export function CodesGenerateDialog({
   const [count, setCount] = useState("10");
   const [label, setLabel] = useState("");
   const [validity, setValidity] = useState(String(DEFAULT_VALIDITY_DAYS));
+  const [planId, setPlanId] = useState<number | null>(null);
   const [result, setResult] = useState<BillingCodesGenerated | null>(null);
   const [resultLabel, setResultLabel] = useState<string | undefined>();
   const [copied, setCopied] = useState(false);
@@ -50,6 +52,7 @@ export function CodesGenerateDialog({
     setCount("10");
     setLabel("");
     setValidity(String(DEFAULT_VALIDITY_DAYS));
+    setPlanId(null);
     setResult(null);
     setResultLabel(undefined);
     setCopied(false);
@@ -79,6 +82,7 @@ export function CodesGenerateDialog({
         count: parseWhole(count) as number,
         validity_days: parseWhole(validity) as number,
         ...(trimmed ? { label: trimmed } : {}),
+        ...(planId != null ? { plan_id: planId } : {}),
       },
       {
         onSuccess: (data) => {
@@ -124,11 +128,15 @@ export function CodesGenerateDialog({
             <DialogHeader>
               <DialogTitle>Générer des codes d&apos;activation</DialogTitle>
               <DialogDescription>
-                Chaque code vaut une année d&apos;abonnement, utilisable une seule fois par n&apos;importe
-                quel compte. Le prix et la durée sont ceux du plan vendu aujourd&apos;hui.
+                Chaque code vaut l&apos;offre choisie, utilisable une seule fois par n&apos;importe quel
+                compte. Le prix et la durée sont ceux de l&apos;offre aujourd&apos;hui.
               </DialogDescription>
             </DialogHeader>
             <div className="mt-4 space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="codes-plan" className="text-sm font-medium">Offre</label>
+                <PlanSelect id="codes-plan" value={planId} onChange={setPlanId} disabled={generate.isPending} />
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor="codes-count" className="text-sm font-medium">Nombre de codes</label>
@@ -189,7 +197,7 @@ export function CodesGenerateDialog({
               <DialogTitle>{result.codes.length} code(s) généré(s)</DialogTitle>
               <DialogDescription>
                 {result.plan
-                  ? `Une année chacun (${result.plan.durationMonths} mois, ${formatFcfa(result.plan.price)}), valables jusqu'au ${fmtDay(result.expiresAt)}.`
+                  ? `Offre ${result.plan.code} : ${result.plan.durationMonths} mois chacun (${formatFcfa(result.plan.price)}), valables jusqu'au ${fmtDay(result.expiresAt)}.`
                   : `Valables jusqu'au ${fmtDay(result.expiresAt)}.`}
               </DialogDescription>
             </DialogHeader>

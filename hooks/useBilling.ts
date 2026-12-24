@@ -81,9 +81,9 @@ function useUserBillingMutation<V>(
 
 export function useGiftSubscription() {
   return useUserBillingMutation(({
-    userId, months, reason, grantsBadge,
-  }: { userId: number; months: number; reason: string; grantsBadge?: boolean }) =>
-    giftSubscription(userId, { months, reason, grantsBadge }));
+    userId, months, reason, grantsBadge, planId,
+  }: { userId: number; months: number; reason: string; grantsBadge?: boolean; planId?: number }) =>
+    giftSubscription(userId, { months, reason, grantsBadge, ...(planId != null ? { planId } : {}) }));
 }
 
 export function useRevokeBadge() {

@@ -79,6 +79,8 @@ interface Brouillon {
   sortieCompte: string;
   /** Migration 123 ; vide si le serveur ne connaît pas encore ce réglage. */
   sortieMois: string;
+  /** Migration 132 : sa propre musique offerte par mois, en Mo ; vide si inconnue du serveur. */
+  musiqueMo: string;
   parPartage: string;
   extensions: Record<SafeboxFamily, string>;
 }
@@ -97,6 +99,7 @@ const depuisReglages = (s: SafeboxAdminSettings): Brouillon => ({
   sortieExpediteurPlusGo: enGo(s.egressSenderDailyBytesPlus ?? 0),
   sortieCompte: String(s.egressPersonalQuotaFactor ?? 0),
   sortieMois: s.egressMonthlyFactor == null ? "" : String(s.egressMonthlyFactor),
+  musiqueMo: s.egressMusicFreeBytes == null ? "" : String(Math.round(s.egressMusicFreeBytes / Mio)),
   parPartage: s.shareDownloadsPerDay == null ? "" : String(s.shareDownloadsPerDay),
   extensions: Object.fromEntries(
     FAMILLES.map((f) => [f.cle, (s.extensions?.[f.cle] ?? []).join(", ")]),
@@ -148,11 +151,18 @@ function differences(s: SafeboxAdminSettings, b: Brouillon): { payload: SafeboxS
     if (!/^\d+([.,]\d+)?$/.test(texte) || !Number.isFinite(go)) { erreurs.push(`${libelle} : un nombre de Go`); continue; }
     (payload as Record<string, number>)[champ] = Math.round(go * Gio);
   }
+  // Musique offerte : des Mo, 0 = pas de franchise.
+  if (b.musiqueMo.trim() !== affiche.musiqueMo) {
+    const v = /^\d+$/.test(b.musiqueMo.trim()) ? Number(b.musiqueMo.trim()) : NaN;
+    if (!Number.isSafeInteger(v) || v > 100 * 1024) erreurs.push("Musique offerte : un nombre entier de Mo");
+    else payload.egress_music_free_bytes = v * Mio;
+  }
+
   const gratuit = payload.egress_sender_daily_bytes ?? s.egressSenderDailyBytes;
   const avecPlus = payload.egress_sender_daily_bytes_plus ?? s.egressSenderDailyBytesPlus;
   if (gratuit > 0 && avecPlus > 0 && avecPlus < gratuit) erreurs.push("La sortie avec Plus ne peut pas être plus petite que sans abonnement");
 
-  const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo" | "sortieFacteur" | "sortiePlancherGo" | "sortieExpediteurGo" | "sortieExpediteurPlusGo" | "sortieCompte" | "sortieMois" | "parPartage">, keyof SafeboxSettingsPayload, string, number]> = [
+  const champs: Array<[Exclude<keyof Brouillon, "extensions" | "baseGo" | "sortieFacteur" | "sortiePlancherGo" | "sortieExpediteurGo" | "sortieExpediteurPlusGo" | "sortieCompte" | "sortieMois" | "musiqueMo" | "parPartage">, keyof SafeboxSettingsPayload, string, number]> = [
     ["maxFichierMo", "max_file_bytes", "Taille maximale d'un fichier", Mio],
     ["maxFichierPlusMo", "max_file_bytes_plus", "Taille maximale avec Plus", Mio],
     ["profondeur", "max_depth", "Profondeur des dossiers", 1],
@@ -243,6 +253,10 @@ function CarteReglages({ reglages, modifiable }: { reglages: SafeboxAdminSetting
               ? champ("Par compte et par mois", "sortieMois", "× espace",
                 [exempleFacteur(brouillon.sortieMois, reglages.baseQuotaBytes, "mois"),
                   "Se réinitialise le 1er du mois. Ses propres fichiers comptent sans jamais être bloqués."].filter(Boolean).join(" "))
+              : null}
+            {brouillon.musiqueMo !== "" || reglages.egressMusicFreeBytes != null
+              ? champ("Musique offerte par mois", "musiqueMo", "Mo",
+                "Écouter sa propre musique (dossier Musique) ne compte nulle part jusqu'à ce total ; au-delà, comme le reste. 0 = pas de franchise.")
               : null}
             {champ("Par compte et par jour", "sortieCompte", "× espace",
               [exempleFacteur(brouillon.sortieCompte, reglages.baseQuotaBytes, "jour"),

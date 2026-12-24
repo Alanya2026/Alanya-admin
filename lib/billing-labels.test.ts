@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERIOD_SOURCE_LABEL, addMonths, channelLabel, nextPeriodStart, paymentItemLabel, planLabel } from "./billing-labels";
+import { PERIOD_SOURCE_LABEL, activePlansFirstFeatured, addMonths, channelLabel, nextPeriodStart, paymentItemLabel, planLabel } from "./billing-labels";
 import type { BillingPlan } from "@/types";
 
 describe("addMonths", () => {
@@ -68,5 +68,13 @@ describe("paymentItemLabel", () => {
 
   it("un serveur plus ancien n'envoie pas product : abonnement", () => {
     expect(paymentItemLabel({ plan: "plus_annuel" })).toBe("plus_annuel");
+  });
+
+  it("offres d'un code : actives seulement, la mise en avant d'abord", () => {
+    const p = (id: number, isActive: number, isFeatured: number, sortOrder: number) =>
+      ({ id, code: `p${id}`, isActive, isFeatured, sortOrder }) as unknown as BillingPlan;
+    const liste = activePlansFirstFeatured([p(1, 1, 0, 2), p(2, 0, 0, 0), p(3, 1, 1, 5), p(4, 1, 0, 1)]);
+    expect(liste.map((x) => x.id)).toEqual([3, 4, 1]);
+    expect(activePlansFirstFeatured(undefined)).toEqual([]);
   });
 });
